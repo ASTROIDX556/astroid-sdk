@@ -153,6 +153,8 @@ export interface ListAgentsParams {
    * Mutually exclusive with {@link page}: pass one or the other, never both.
    */
   cursor?: string;
+  /** Sort direction of the listed agents (`'asc'` or `'desc'`). */
+  order?: 'asc' | 'desc';
   /** Restrict to agents with this status. */
   status?: AgentStatus;
   /** Restrict to agents with this role. */
@@ -161,6 +163,10 @@ export interface ListAgentsParams {
   tag?: string;
   /** Case-insensitive substring match against the agent name. */
   search?: string;
+  /** Only agents created at or after this instant (ISO-8601). */
+  from?: IsoDateTime;
+  /** Only agents created at or before this instant (ISO-8601). */
+  to?: IsoDateTime;
 }
 
 /* -------------------------------------------------------------------------- */
