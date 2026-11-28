@@ -76,4 +76,5 @@ export {
   type ScopedAgent,
 } from './scopes.js';
 
-export type { ListAgentsOptions, AgentFilterStatus, AgentFilterOptions } from './types.js';
+export type { ListAgentsOptions, AgentFilterStatus, AgentFilterOptions, AgentQuery } from './types.js';
+export { serializeAgentQuery, createAgentQueryString } from './query.js';
