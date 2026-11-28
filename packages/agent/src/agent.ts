@@ -15,7 +15,6 @@ import type {
   PaginatedResponse,
   UpdateAgentParams,
 } from '@astroid/types';
-import { MAX_PAGINATION_LIMIT, MIN_PAGINATION_LIMIT } from '@astroid/types';
 import {
   assertValidAgentId,
   assertValidBatchConcurrency,
@@ -28,6 +27,7 @@ import {
   assertValidCreateAgentSchema,
   assertValidUpdateAgentSchema,
 } from './schemas.js';
+import { serializeAgentQuery } from './query.js';
 
 /** Filters accepted by {@link AgentResource.list}. */
 export type AgentFilterOptions = ListAgentsParams;
@@ -152,7 +152,7 @@ export class AgentResource extends Resource {
     options?: RequestOptionsExtras,
   ): Promise<Paginated<Agent>> {
     assertValidAgentQueryParams(params);
-    return this.listData<Agent>('/agents', toAgentListQuery(params), options);
+    return this.listData<Agent>('/agents', serializeAgentQuery(params), options);
   }
 
   /**
@@ -503,10 +503,8 @@ function isNotFound(error: unknown): boolean {
   );
 }
 
-/**
- * Drop `undefined` / `null` entries so they never reach the query string, and
- * serialise event-type filters as a comma-separated list.
- */
+
+
 function toAgentEventQuery(
   params?: ListAgentEventsParams,
 ): Record<string, string | number | boolean> | undefined {
@@ -523,39 +521,6 @@ function toAgentEventQuery(
   return query;
 }
 
-/**
- * Normalize the agent list filters into the wire query expected by the API.
- * Keep this local to the resource so the validation and serialization rules
- * stay in one place.
- */
-function normalizeListLimit(limit: ListAgentsParams['limit']): number | undefined {
-  if (typeof limit !== 'number' || !Number.isFinite(limit)) return undefined;
-  const floored = Math.floor(limit);
-  if (floored < MIN_PAGINATION_LIMIT) return MIN_PAGINATION_LIMIT;
-  if (floored > MAX_PAGINATION_LIMIT) return MAX_PAGINATION_LIMIT;
-  return floored;
-}
-
-function normalizeListOrder(order: ListAgentsParams['order']): ListAgentsParams['order'] {
-  return order === 'asc' || order === 'desc' ? order : undefined;
-}
-
-function toAgentListQuery(params: AgentListOptions = {}): Record<string, string | number> {
-  const query: Record<string, string | number> = {};
-  if (params.page !== undefined) query.page = params.page;
-  const limit = normalizeListLimit(params.limit);
-  if (limit !== undefined) query.limit = limit;
-  if (params.cursor !== undefined) query.cursor = params.cursor;
-  const order = normalizeListOrder(params.order);
-  if (order !== undefined) query.order = order;
-  if (params.status !== undefined) query.status = params.status;
-  if (params.role !== undefined) query.role = params.role;
-  if (params.tag !== undefined) query.tag = params.tag;
-  if (params.search !== undefined) query.search = params.search;
-  if (params.from !== undefined) query.from = params.from;
-  if (params.to !== undefined) query.to = params.to;
-  return query;
-}
 
 /** Alias of {@link AgentResource} matching the `*sResource` client naming. */
 export const AgentsResource = AgentResource;
