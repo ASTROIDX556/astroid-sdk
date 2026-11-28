@@ -15,6 +15,7 @@ import type {
   PaginatedResponse,
   UpdateAgentParams,
 } from '@astroid/types';
+import { MAX_PAGINATION_LIMIT, MIN_PAGINATION_LIMIT } from '@astroid/types';
 import {
   assertValidAgentId,
   assertValidBatchConcurrency,
@@ -22,8 +23,14 @@ import {
   validateCreateAgentParams,
   validateUpdateAgentParams,
 } from './validation.js';
+import {
+  assertValidAgentQueryParams,
+  assertValidCreateAgentSchema,
+  assertValidUpdateAgentSchema,
+} from './schemas.js';
 
 /** Filters accepted by {@link AgentResource.list}. */
+export type AgentFilterOptions = ListAgentsParams;
 export type AgentListParams = ListAgentsParams;
 export type AgentListOptions = ListAgentsParams;
 
@@ -94,6 +101,9 @@ export class AgentResource extends Resource {
    */
   async create(params: CreateAgentParams, options?: RequestOptionsExtras): Promise<Agent> {
     validateCreateAgentParams(params);
+    // Second pass against the canonical Zod wire contract (issue #527); the
+    // guards above produce the field-addressed user-facing messages.
+    assertValidCreateAgentSchema(params);
     const res = await this.client.post<Agent>('/agents', params, options);
     return res.data;
   }
@@ -141,6 +151,7 @@ export class AgentResource extends Resource {
     params: AgentListOptions = {},
     options?: RequestOptionsExtras,
   ): Promise<Paginated<Agent>> {
+    assertValidAgentQueryParams(params);
     return this.listData<Agent>('/agents', toAgentListQuery(params), options);
   }
 
@@ -167,6 +178,7 @@ export class AgentResource extends Resource {
     params: AgentListParams = {},
     options?: RequestOptionsExtras,
   ): AsyncGenerator<Agent, void, void> {
+    assertValidAgentQueryParams(params);
     return this.iterateData<Agent>('/agents', { ...params }, options);
   }
 
@@ -200,6 +212,7 @@ export class AgentResource extends Resource {
     params: AgentCursorListParams = {},
     options?: RequestOptionsExtras,
   ): AsyncGenerator<Agent, void, void> {
+    assertValidAgentQueryParams(params);
     return this.iterateCursorData<Agent>('/agents', { ...params }, options);
   }
 
@@ -228,6 +241,8 @@ export class AgentResource extends Resource {
   ): Promise<Agent> {
     assertValidAgentId(agentId);
     validateUpdateAgentParams(params);
+    // Second pass against the canonical Zod wire contract (issue #527).
+    assertValidUpdateAgentSchema(params);
     const res = await this.client.patch<Agent>(
       `/agents/${encodeURIComponent(agentId)}`,
       params,
@@ -287,11 +302,10 @@ export class AgentResource extends Resource {
    * ```
    */
   async deactivate(agentId: string, options?: RequestOptionsExtras): Promise<Agent> {
-    const res = await this.client.post<Agent>(
-      `/agents/${encodeURIComponent(agentId)}/deactivate`,
-      undefined,
-      options,
-    );
+    const path = `/agents/${encodeURIComponent(agentId)}/deactivate`;
+    const res = options
+      ? await this.client.post<Agent>(path, undefined, options)
+      : await this.client.post<Agent>(path);
     return res.data;
   }
 
@@ -509,15 +523,37 @@ function toAgentEventQuery(
   return query;
 }
 
+/**
+ * Normalize the agent list filters into the wire query expected by the API.
+ * Keep this local to the resource so the validation and serialization rules
+ * stay in one place.
+ */
+function normalizeListLimit(limit: ListAgentsParams['limit']): number | undefined {
+  if (typeof limit !== 'number' || !Number.isFinite(limit)) return undefined;
+  const floored = Math.floor(limit);
+  if (floored < MIN_PAGINATION_LIMIT) return MIN_PAGINATION_LIMIT;
+  if (floored > MAX_PAGINATION_LIMIT) return MAX_PAGINATION_LIMIT;
+  return floored;
+}
+
+function normalizeListOrder(order: ListAgentsParams['order']): ListAgentsParams['order'] {
+  return order === 'asc' || order === 'desc' ? order : undefined;
+}
+
 function toAgentListQuery(params: AgentListOptions = {}): Record<string, string | number> {
   const query: Record<string, string | number> = {};
   if (params.page !== undefined) query.page = params.page;
-  if (params.limit !== undefined) query.limit = params.limit;
+  const limit = normalizeListLimit(params.limit);
+  if (limit !== undefined) query.limit = limit;
   if (params.cursor !== undefined) query.cursor = params.cursor;
+  const order = normalizeListOrder(params.order);
+  if (order !== undefined) query.order = order;
   if (params.status !== undefined) query.status = params.status;
   if (params.role !== undefined) query.role = params.role;
   if (params.tag !== undefined) query.tag = params.tag;
   if (params.search !== undefined) query.search = params.search;
+  if (params.from !== undefined) query.from = params.from;
+  if (params.to !== undefined) query.to = params.to;
   return query;
 }
 
