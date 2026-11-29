@@ -17,6 +17,8 @@ import type {
   TransactionSimulationStatus,
 } from '@astroid/types';
 
+export type { TransactionSimulationRequest };
+
 import { encodeTransaction } from './builder.js';
 import type { DecodedTxPayload } from './decoder.js';
 import { decodeTransactionXDR } from './decoder.js';
