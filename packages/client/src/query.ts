@@ -23,7 +23,7 @@ function appendParam(
 
   if (Array.isArray(value)) {
     const items = value.filter(
-      (item): item is Exclude<QueryParamValue, null | undefined | ''> =>
+      (item): item is NonNullable<QueryParamScalar> =>
         item !== null && item !== undefined && item !== '',
     );
     if (items.length === 0) return;
@@ -105,10 +105,10 @@ function isPlainObject(value: unknown): value is Record<string, QueryParamValue>
   return proto === Object.prototype || proto === null;
 }
 export type QueryParamScalar = string | number | boolean | Date;
-export type QueryParamValue = QueryParamScalar | QueryParamScalar[] | null | undefined;
+export type QueryParamValue = QueryParamScalar | null | undefined | QueryParamValue[] | { [key: string]: QueryParamValue };
 export type QueryParams = Record<string, QueryParamValue>;
 
-export type QueryArrayFormat = 'comma' | 'repeat';
+export type QueryArrayFormat = 'comma' | 'repeat' | 'bracket-index';
 
 export interface SerializeQueryOptions {
   arrayFormat?: QueryArrayFormat;

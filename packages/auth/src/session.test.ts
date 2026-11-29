@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 import { SessionManager } from './session.js';
-import { AuthenticationError } from '@astroid/errors';
 
 function makeJwt(expSec: number): string {
   const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
@@ -29,10 +28,10 @@ describe('SessionManager automatic refresh & expiration', () => {
     });
 
     let callCount = 0;
-    const refreshFn = vi.fn(async () => {
+    const refreshFn = vi.fn(async (_refreshToken: string) => {
       callCount++;
       await new Promise((r) => setTimeout(r, 50));
-      return { accessToken: freshToken, refreshToken: 'refresh-token-456', expiresIn: 3600, tokenType: 'Bearer' };
+      return { accessToken: freshToken, refreshToken: 'refresh-token-456', expiresIn: 3600, tokenType: 'Bearer' as const };
     });
 
     const p1 = manager.refreshSession(refreshFn);

@@ -129,7 +129,7 @@ export {
   isStellarPublicKey,
   type UseWalletBalanceOptions,
   type UseWalletBalanceResult,
-} from './hooks/use-wallet-balance.js';
+} from './hooks/useWalletBalance.js';
 export {
   useAgentList,
   type UseAgentListParams,

@@ -15,7 +15,7 @@ describe('useWalletBalance', () => {
       balances: [
         { asset: 'XLM', balance: '5.0' },
       ],
-    } as any);
+    } as unknown as Awaited<ReturnType<typeof client.wallets.balance>>);
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -25,7 +25,7 @@ describe('useWalletBalance', () => {
 
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       React.createElement(QueryClientProvider, { client: queryClient },
-        React.createElement(AstroidProvider, { client: client }, children)
+        React.createElement(AstroidProvider, { client: client, children }, children)
       )
     );
 

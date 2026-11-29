@@ -1,6 +1,12 @@
 /**
  * Transaction simulation request and response types for Astroid SDK.
  */
+import type {
+  PolicyBudgetImpact,
+  PolicyReasonCode,
+  PolicyRiskAssessment,
+  PolicySimulationDecision,
+} from './policy.js';
 
 
 /**
@@ -108,11 +114,6 @@ export interface TransactionFeeEstimate {
   /** Base64 XDR the estimate was computed for, when one was supplied. */
   transactionXdr?: string;
 }
-
-export type PolicyReasonCode = string;
-export type PolicySimulationDecision = 'allow' | 'deny' | 'require_approval';
-export type PolicyRiskAssessment = 'low' | 'medium' | 'high' | 'critical';
-export type PolicyBudgetImpact = { budgetId: string; impactAmount: string }
 
 export interface TransactionSimulationPolicyViolation {
   policyId: string;
@@ -288,6 +289,10 @@ export interface TransactionSimulationRequest {
   networkPassphrase?: string;
   /** Optional wallet ID associated with the simulation. */
   walletId?: string;
+  /** Optional agent ID associated with the simulation. */
+  agentId?: string;
+  /** Optional metadata attached to the simulation request. */
+  metadata?: Record<string, unknown>;
 }
 
 export interface TransactionSimulationResult {

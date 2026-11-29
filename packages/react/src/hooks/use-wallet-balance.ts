@@ -13,10 +13,10 @@ export interface UseWalletBalanceOptions {
   onLowBalance?: (balance: WalletBalance) => void;
 }
 
-export interface UseWalletBalanceResult extends UseQueryResult<WalletBalance, Error> {
+export type UseWalletBalanceResult = UseQueryResult<WalletBalance, Error> & {
   isLowBalance: boolean;
   threshold: number | undefined;
-}
+};
 
 export function useWalletBalance(
   walletRef: string | undefined,
@@ -43,7 +43,7 @@ export function useWalletBalance(
       let resolvedId = walletRef;
       if (isPublicKey) {
         const wallet = await astroid.wallets.getByAddress(walletRef);
-        resolvedId = wallet.id;
+        resolvedId = wallet!.id;
       }
       if (assetCode) {
         return astroid.wallets.getWalletBalances(resolvedId, { assetCode, issuer });
@@ -57,14 +57,15 @@ export function useWalletBalance(
 
   let totalBalance = 0;
   if (query.data) {
-    if (Array.isArray((query.data as any).balances)) {
-      for (const b of (query.data as any).balances) {
+    const dataRecord = query.data as unknown as Record<string, unknown>;
+    if (Array.isArray(dataRecord.balances)) {
+      for (const b of dataRecord.balances as Array<Record<string, unknown>>) {
         if (!assetCode || b.asset === assetCode) {
-          totalBalance += parseFloat(b.balance ?? '0');
+          totalBalance += parseFloat(String(b.balance ?? '0'));
         }
       }
-    } else if (typeof (query.data as any).balance === 'string') {
-      totalBalance = parseFloat((query.data as any).balance);
+    } else if (typeof dataRecord.balance === 'string') {
+      totalBalance = parseFloat(dataRecord.balance);
     }
   }
 

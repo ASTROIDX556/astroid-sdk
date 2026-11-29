@@ -4,7 +4,7 @@ import {
   isWalletId,
   isPolicyId,
   isBudgetId,
-} from '../entities.js';
+} from '../index.js';
 
 describe('Entity ID validation type guards', () => {
   describe('isAgentId', () => {

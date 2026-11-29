@@ -57,14 +57,8 @@ import {
   type RequestInterceptor,
   type ResponseInterceptor,
 } from './interceptors.js';
-import {
-  serializeQuery,
-  type QueryParams,
-  type QueryParamValue,
-  type QueryParamScalar,
-  type QueryArrayFormat,
-  type SerializeQueryOptions,
-} from './query.js';
+import { AgentResource } from '@astroid/agent';
+import { AnalyticsResource } from '@astroid/analytics';
 import { AuthResource, SessionManager, createSessionMiddleware } from '@astroid/auth';
 import { BudgetResource } from '@astroid/budget';
 import { NotificationResource } from '@astroid/notification';

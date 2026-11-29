@@ -20,7 +20,7 @@ import {
   RateLimitError,
   InternalServerError,
 } from './classes.js';
-import { AstroidError, type AstroidErrorOptions } from './base.js';
+import type { AstroidError, AstroidErrorOptions } from './base.js';
 
 /** Raw HTTP response shape for mapping. */
 export interface RawHttpResponse {
@@ -38,13 +38,14 @@ export function createErrorFromResponse(response: RawHttpResponse): AstroidError
   const status = response.status;
   const body = (typeof response.body === 'object' && response.body !== null
     ? response.body
-    : {}) as Record<string, any>;
-  const message =
+    : {}) as Record<string, unknown>;
+  const message = String(
     body.message ||
     body.error ||
     response.message ||
     response.statusText ||
-    `HTTP Error ${status}`;
+    `HTTP Error ${status}`
+  );
 
   const details: Record<string, unknown> = typeof response.body === 'object' && response.body !== null ? { ...(response.body as Record<string, unknown>) } : { body: response.body };
 
@@ -59,7 +60,7 @@ export function createErrorFromResponse(response: RawHttpResponse): AstroidError
     }
   }
 
-  const options: AstroidErrorOptions = { status, details, code: body.code };
+  const options: AstroidErrorOptions = { status, details, code: typeof body.code === 'string' ? body.code : `HTTP_${status}` };
 
   if (status === 400 || status === 422) {
     if (body?.code === 'POLICY_VIOLATION' || body?.policyId) {

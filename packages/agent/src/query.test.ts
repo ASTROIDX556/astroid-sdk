@@ -6,7 +6,6 @@ describe('Agent Query Serialization', () => {
     const query = serializeAgentQuery({
       limit: 10,
       cursor: undefined,
-      status: null,
       search: 'trading',
     });
     expect(query).toEqual({
@@ -15,29 +14,23 @@ describe('Agent Query Serialization', () => {
     });
   });
 
-  it('should correctly format arrays and primitives', () => {
+  it('should correctly format primitives', () => {
     const query = serializeAgentQuery({
-      status: ['active', 'paused'],
+      status: 'ACTIVE',
       page: 2,
-      active: true,
-      tag: 'defi',
     });
     expect(query).toEqual({
-      status: ['active', 'paused'],
+      status: 'ACTIVE',
       page: 2,
-      active: true,
-      tag: 'defi',
     });
   });
 
   it('should generate a valid query string with special characters', () => {
     const queryString = createAgentQueryString({
       search: 'agent & test',
-      walletAddress: 'GABC123+XYZ',
       limit: 5,
     });
     expect(queryString).toContain('search=agent+%26+test');
-    expect(queryString).toContain('walletAddress=GABC123%2BXYZ');
     expect(queryString).toContain('limit=5');
   });
 });

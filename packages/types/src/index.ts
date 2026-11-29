@@ -3,17 +3,43 @@ export * from './common.js';
 export * from './asset.js';
 export * from './entities.js';
 export * from './dto.js';
-/**
- * Policy condition matchers, rule definitions, simulation request/response
- * DTOs and decision reason codes.
- *
- * @see {@link PolicyCondition}
- * @see {@link PolicyRule}
- * @see {@link PolicySimulationRequest}
- * @see {@link PolicySimulationResult}
- * @see {@link PolicyReasonCode}
- */
-export type { PolicyType, CreatePolicyInput, UpdatePolicyInput, SimulatePolicyInput } from './policy.js';
+export type {
+  PolicyType,
+  PolicyConditionType,
+  PolicyConditionOperator,
+  PolicyConditionTimeWindow,
+  PolicyCondition,
+  PolicyReasonCode,
+  PolicySimulationDecision,
+  PolicyViolation,
+  PolicySimulationRequest,
+  PolicyViolationDetail,
+  PolicyRiskFactor,
+  PolicyRiskAssessment,
+  PolicyBudgetImpact,
+  PolicySimulationResult,
+  SimulatePolicyRequest,
+  PolicyRuleSimulationRequest,
+  PolicyRuleSimulationResult,
+  PolicyEvaluationRequest,
+  PolicyEvaluationOutcome,
+  PolicyUpdateSimulationRequest,
+  PolicyUpdateSimulationOutcome,
+  PolicyUpdateSimulationImpact,
+  PolicyUpdateSimulationResult,
+  PolicySimulationInput,
+  PolicyRuleBreach,
+  PolicySimulationEvaluation,
+  PolicyAllowedHours,
+  TransactionSignature,
+  TransactionDetails,
+  PolicyRuleCheck,
+  PolicyRule,
+  PolicySet,
+  PolicyRuleEvaluation,
+  PolicyEvaluationResult,
+} from './policy.js';
+export { POLICY_REASON_CODE_VALUES, isPolicyReasonCode, isPolicySimulationDenied } from './policy.js';
 export * from './analytics.js';
 export * from './agent-events.js';
 export * from './webhooks.js';

@@ -6,7 +6,7 @@ import type { AgentRole, AgentStatus, ListAgentsParams } from '@astroid/types';
 export type AgentFilterStatus = AgentStatus | 'active' | 'paused' | 'terminated';
 
 export interface AgentFilterOptions {
-  status?: AgentFilterStatus;
+  status?: AgentFilterStatus | AgentFilterStatus[];
   search?: string;
   role?: AgentRole;
   tag?: string;
