@@ -6,10 +6,28 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
+  malware-scan:
+    name: malware-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Run the scanner from the base branch so a PR cannot weaken the check that judges it.
+      - name: Run heuristic malware scanner
+        run: node scripts/security/scan-malware.mjs .
+
   build:
     name: build
     runs-on: ubuntu-latest
+    needs: malware-scan
     steps:
       - uses: actions/checkout@v4
       - run: corepack enable
@@ -25,7 +43,7 @@ jobs:
   typecheck:
     name: typecheck
     runs-on: ubuntu-latest
-    needs: build
+    needs: [malware-scan, build]
     steps:
       - uses: actions/checkout@v4
       - run: corepack enable
@@ -42,7 +60,7 @@ jobs:
   lint:
     name: lint
     runs-on: ubuntu-latest
-    needs: build
+    needs: [malware-scan, build]
     steps:
       - uses: actions/checkout@v4
       - run: corepack enable
