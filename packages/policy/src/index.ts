@@ -23,6 +23,12 @@ import { simulatePolicyRuleEvaluation } from './rule-evaluation.js';
 import { simulatePolicyUpdate } from './simulate-policy-update.js';
 import { simulatePolicyEvaluation } from './simulation.js';
 import {
+  dryRunPolicy,
+  isPolicyDryRunRequest,
+  type PolicyDryRunRequest,
+  type PolicyDryRunResult,
+} from './dry-run.js';
+import {
   getPolicySimulationHistory as fetchPolicySimulationHistory,
   type PolicySimulationHistoryParams,
   type PolicySimulationHistoryResponse,
@@ -81,6 +87,26 @@ export {
   validatePolicyEvaluationRequest,
   POLICY_SIMULATE_RULE_PATH,
 } from './rule-evaluation.js';
+
+/**
+ * Policy dry-run helpers (issue #618) — evaluate a **set** of policy rule
+ * definitions against a target transaction payload, server-side
+ * (`POST /policies/dry-run`) or offline, and get back the allow/block decision
+ * with the matching and blocking rule IDs. Nothing is executed on-chain.
+ */
+export {
+  dryRunPolicy,
+  dryRunPolicyLocal,
+  isPolicyDryRunRequest,
+  policyRuleId,
+  toPolicyDryRunResult,
+  validatePolicyDryRunRequest,
+  PolicyDryRunRequestSchema,
+  POLICY_DRY_RUN_PATH,
+  type PolicyDryRunRequest,
+  type PolicyDryRunResult,
+  type PolicyDryRunRuleResult,
+} from './dry-run.js';
 
 /**
  * Single-policy simulation helper — a dry-run against one policy by id
@@ -493,11 +519,32 @@ export class PolicyResource extends Resource {
     transaction: TransactionDetails,
     options?: RequestOptionsExtras,
   ): Promise<PolicyRuleSimulationResult>;
+  /**
+   * Dry-run a set of policy rule definitions against a target transaction
+   * payload (issue #618). Equivalent to {@link PolicyResource.dryRun}.
+   *
+   * @param request The rules and the transaction to evaluate.
+   * @param options Extra request options (e.g. `signal`, `timeoutMs`).
+   * @returns       Whether the action would be permitted or blocked, with the
+   *                matching and blocking rule IDs.
+   */
   async simulatePolicy(
-    policyOrRequest: string | PolicySimulationRequest | PolicyRule,
+    request: PolicyDryRunRequest,
+    options?: RequestOptionsExtras,
+  ): Promise<PolicyDryRunResult>;
+  async simulatePolicy(
+    policyOrRequest: string | PolicySimulationRequest | PolicyRule | PolicyDryRunRequest,
     input?: PolicySimulationInput | TransactionDetails | RequestOptionsExtras,
     options?: RequestOptionsExtras,
-  ): Promise<PolicySimulationResult | PolicySimulationEvaluation | PolicyRuleSimulationResult> {
+  ): Promise<
+    | PolicySimulationResult
+    | PolicySimulationEvaluation
+    | PolicyRuleSimulationResult
+    | PolicyDryRunResult
+  > {
+    if (isPolicyDryRunRequest(policyOrRequest)) {
+      return dryRunPolicy(this.client, policyOrRequest, input as RequestOptionsExtras | undefined);
+    }
     if (typeof policyOrRequest === 'string') {
       return simulatePolicy(this.client, policyOrRequest, input as PolicySimulationInput, options);
     }
@@ -522,6 +569,36 @@ export class PolicyResource extends Resource {
         ? input
         : undefined)) as RequestOptionsExtras | undefined;
     return simulatePolicy(this.client, request, reqOptions);
+  }
+
+  /**
+   * Dry-run a set of policy rule definitions against a target transaction
+   * payload via `POST /policies/dry-run`, without executing anything on-chain
+   * (issue #618).
+   *
+   * A blocked action is **not** an error: `allowed` is `false` and
+   * `blockingRuleIds` names the rules that would block it. Only a malformed
+   * request, a transport failure, or a response with no decision rejects.
+   *
+   * @param request The rules and the transaction to evaluate.
+   * @param options Extra request options (timeout, signal, headers).
+   * @returns       The decision plus the matching and blocking rule IDs.
+   * @throws        `ValidationError` when the request is malformed.
+   *
+   * @example
+   * ```ts
+   * const result = await astroid.policies.dryRun({
+   *   rules: [{ id: 'r_treasury', name: 'treasury-only', allowedRecipients: ['GABC…'] }],
+   *   transaction: { asset: 'USDC', amount: '250', recipientAddress: 'GXYZ…' },
+   * });
+   * if (result.blocked) console.warn(result.blockingRuleIds);
+   * ```
+   */
+  async dryRun(
+    request: PolicyDryRunRequest,
+    options?: RequestOptionsExtras,
+  ): Promise<PolicyDryRunResult> {
+    return dryRunPolicy(this.client, request, options);
   }
 
   /**
