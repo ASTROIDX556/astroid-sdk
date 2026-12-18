@@ -1,2 +1,16 @@
 # Astroid SDK — Code Owners
 * @ASTROIDX556
+
+# An organization cannot be a code owner, so the line above has no effect.
+# These paths need the owner's review: a PR that edits them could otherwise
+# weaken the malware checks that judge it.
+/.github/            @Cjay-Cyber-2
+/scripts/security/   @Cjay-Cyber-2
+/AGENTS.md           @Cjay-Cyber-2
+/CLAUDE.md           @Cjay-Cyber-2
+/.gitignore          @Cjay-Cyber-2
+/.npmrc              @Cjay-Cyber-2
+package.json         @Cjay-Cyber-2
+/pnpm-lock.yaml      @Cjay-Cyber-2
+/pnpm-workspace.yaml @Cjay-Cyber-2
+*.config.*           @Cjay-Cyber-2
