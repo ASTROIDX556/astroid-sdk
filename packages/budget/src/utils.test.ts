@@ -252,6 +252,14 @@ describe('calculateBudgetUtilization', () => {
     expect(spent.utilizationPercentage).toBe(0);
     expect(spent.isOverBudget).toBe(true);
   });
+
+  it('treats negative spend as zero instead of reducing utilization', () => {
+    const result = calculateBudgetUtilization('-5', '100');
+
+    expect(result.spentAmount).toBe('0');
+    expect(result.utilizationPercentage).toBe(0);
+    expect(result.isOverBudget).toBe(false);
+  });
 });
 
 describe('isBudgetExceeded', () => {

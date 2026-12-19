@@ -457,6 +457,20 @@ function computeBudgetUtilization(input: BudgetUtilizationInput): BudgetUtilizat
   );
 }
 
+/**
+ * Calculate deterministic utilization statistics from raw amounts, a budget,
+ * or a structured input object.
+ *
+ * @param input A budget/input object or the spent amount; pass `limit` as the
+ *   second argument when using the spent/limit overload.
+ * @returns Normalized amounts, utilization percentage, remaining amount, and
+ *   over-budget status.
+ *
+ * @example
+ * ```ts
+ * calculateBudgetUtilization('75', '100').utilizationPercentage; // 75
+ * ```
+ */
 export function calculateBudgetUtilization(input: BudgetUtilizationInput): BudgetUtilizationResult;
 export function calculateBudgetUtilization(
   budget: Budget,
@@ -473,6 +487,19 @@ export function calculateBudgetUtilization(
   return computeBudgetUtilization(toUtilizationInput(first, second));
 }
 
+/**
+ * Determine whether a budget's spend is strictly greater than its limit.
+ *
+ * @param input A budget/input object or the spent amount; pass `limit` as the
+ *   second argument when using the spent/limit overload.
+ * @returns `true` only when normalized spending exceeds the limit; exact
+ *   exhaustion is not considered over budget.
+ *
+ * @example
+ * ```ts
+ * isBudgetExceeded('101', '100'); // true
+ * ```
+ */
 export function isBudgetExceeded(budget: Budget, transactions?: readonly Transaction[]): boolean;
 export function isBudgetExceeded(spent: BudgetAmount, limit: BudgetAmount): boolean;
 export function isBudgetExceeded(input: BudgetUtilizationInput): boolean;

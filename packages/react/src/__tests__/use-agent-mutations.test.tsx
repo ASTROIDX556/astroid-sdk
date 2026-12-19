@@ -40,6 +40,28 @@ describe('useCreateAgent', () => {
       }),
     );
   });
+
+  it('optimistically adds the new agent and rolls back if creation fails', async () => {
+    const client = createMockClient();
+    let rejectCreate!: (error: Error) => void;
+    client.agents.create = vi.fn(
+      () => new Promise<Agent>((_resolve, reject) => { rejectCreate = reject; }),
+    );
+    const { queryClient, Wrapper } = createWrapper(client, { gcTime: Infinity });
+    queryClient.setQueryData<Paginated<Agent>>(queryKeys.agents.list(), AGENT_PAGE);
+
+    const { result } = renderHook(() => useCreateAgent(), { wrapper: Wrapper });
+    result.current.mutate(CREATE_PARAMS);
+
+    await waitFor(() => {
+      expect(queryClient.getQueryData<Paginated<Agent>>(queryKeys.agents.list())?.data[0]?.name)
+        .toBe(CREATE_PARAMS.name);
+    });
+    rejectCreate(new Error('creation failed'));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(queryClient.getQueryData<Paginated<Agent>>(queryKeys.agents.list())).toEqual(AGENT_PAGE);
+  });
 });
 
 describe('useUpdateAgent', () => {
