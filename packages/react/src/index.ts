@@ -86,6 +86,7 @@ export {
   useCreateBudget,
   useUpdateBudget,
   type UpdateBudgetVariables,
+  type UseUpdateBudgetOptions,
   type CreateBudgetVariables,
   type CreateBudgetResponse,
   type UseCreateBudgetOptions,
