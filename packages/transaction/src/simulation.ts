@@ -1,6 +1,8 @@
 import { Networks, TransactionBuilder } from '@stellar/stellar-base';
 import type { FeeBumpTransaction, Transaction } from '@stellar/stellar-base';
+import { TransactionSimulationResponseSchema } from '@astroid/types';
 import type {
+  InferredTransactionSimulationResponse,
   PolicyBudgetImpact,
   PolicyRiskAssessment,
   TransactionFeeBumpSuggestion,
@@ -22,7 +24,11 @@ export type { TransactionSimulationRequest };
 import { encodeTransaction } from './builder.js';
 import type { DecodedTxPayload } from './decoder.js';
 import { decodeTransactionXDR } from './decoder.js';
-import { TransactionSimulationError, normalizeTransactionError } from './errors.js';
+import {
+  TransactionSimulationError,
+  mapSimulationFailure,
+  normalizeTransactionError,
+} from './errors.js';
 import { estimateFee } from './fee-estimation.js';
 import type { TransactionValidationCode } from './validator.js';
 import { validateTransactionEnvelope } from './validator.js';
@@ -34,6 +40,33 @@ export interface SimulationOptions {
     post<T>(path: string, body?: unknown): Promise<{ data: T }>;
   };
 }
+
+/**
+ * Validate an untrusted simulation API envelope against the shared Zod contract.
+ *
+ * @param response Raw response payload from `/transactions/simulate`.
+ * @returns A typed, parsed simulation response envelope.
+ * @throws {TransactionSimulationError} When the payload is not a simulation response object.
+ *
+ * @example
+ * ```ts
+ * const payload = validateSimulationResponse({ status: 'success', estimatedFee: 150 });
+ * ```
+ */
+export function validateSimulationResponse(response: unknown): InferredTransactionSimulationResponse {
+  const parsed = TransactionSimulationResponseSchema.safeParse(response);
+  if (!parsed.success) {
+    throw new TransactionSimulationError('Simulation response payload is invalid', {
+      code: 'MALFORMED_RESPONSE',
+      status: 400,
+      details: { issues: parsed.error.issues },
+    });
+  }
+  return parsed.data;
+}
+
+/** Alias for {@link validateSimulationResponse}. */
+export const validateTransactionSimulationResponse = validateSimulationResponse;
 
 export interface SimulationRequest {
   transactionXdr: string;
@@ -986,19 +1019,18 @@ export async function simulateTransaction(
       result.errorMessage = remote.errorMessage;
       if (result.errorCode !== undefined && result.errorMessage !== undefined) {
         result.failureReasons = withLeadingReason(remote.failureReasons, result.errorMessage);
-        result.error = new TransactionSimulationError(result.errorMessage, {
-          code: result.errorCode,
-          status: 400,
-          transactionXdr: xdr,
-          stellarCode: remote.diagnostics?.stellarCode,
-          operationCode: remote.diagnostics?.operationCode,
-          operationResultCodes: remote.diagnostics?.operationResultCodes,
-          details: {
+        result.error = mapSimulationFailure(
+          {
+            code: result.errorCode,
+            message: result.errorMessage,
+            diagnostics: remote.diagnostics,
             policyEvaluation: remote.policyEvaluation,
             violations: remote.policyEvaluation?.violations,
             data: remote.data,
           },
-        });
+          result.errorMessage,
+          xdr,
+        );
       }
     }
   }

@@ -37,6 +37,106 @@ export class TransactionSimulationError extends AstroidTransactionError {
   }
 }
 
+/** A simulation was rejected because an Astroid policy rule prohibited the transaction. */
+export class SimulationPolicyViolationError extends TransactionSimulationError {}
+
+/** A simulation found that an account or operation did not have enough funds or reserve. */
+export class SimulationInsufficientBalanceError extends TransactionSimulationError {}
+
+/** Short alias for {@link SimulationInsufficientBalanceError}. */
+export { SimulationInsufficientBalanceError as InsufficientBalanceError };
+
+/**
+ * Map an untrusted simulation failure payload to an explicit typed error.
+ *
+ * @param payload Backend or Horizon-style failure payload.
+ * @param defaultMessage Human-readable fallback when the payload has no message.
+ * @param transactionXdr Optional XDR included in the error diagnostics.
+ * @returns A policy, insufficient-balance, or generic simulation error.
+ *
+ * @example
+ * ```ts
+ * const error = mapSimulationFailure({
+ *   code: 'POLICY_VIOLATION',
+ *   violations: [{ message: 'Daily limit exceeded' }],
+ * });
+ * ```
+ */
+export function mapSimulationFailure(
+  payload: unknown,
+  defaultMessage = 'Transaction simulation failed',
+  transactionXdr?: string,
+): TransactionSimulationError {
+  const record =
+    payload !== null && typeof payload === 'object' && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>)
+      : undefined;
+  const nestedError =
+    record?.error !== null && typeof record?.error === 'object'
+      ? (record.error as Record<string, unknown>)
+      : undefined;
+  const diagnostics =
+    record?.diagnostics !== null && typeof record?.diagnostics === 'object'
+      ? (record.diagnostics as Record<string, unknown>)
+      : undefined;
+  const codeValues = [
+    record?.code,
+    record?.errorCode,
+    nestedError?.code,
+    diagnostics?.stellarCode,
+    diagnostics?.operationCode,
+  ];
+  const codes = codeValues.filter((value): value is string => typeof value === 'string');
+  const messageValue =
+    typeof record?.message === 'string'
+      ? record.message
+      : typeof nestedError?.message === 'string'
+        ? nestedError.message
+        : typeof diagnostics?.detail === 'string'
+          ? diagnostics.detail
+          : defaultMessage;
+  const stellarCode =
+    typeof diagnostics?.stellarCode === 'string' ? diagnostics.stellarCode : undefined;
+  const operationCode =
+    typeof diagnostics?.operationCode === 'string' ? diagnostics.operationCode : undefined;
+  const violations = Array.isArray(record?.violations)
+    ? record.violations
+    : Array.isArray(nestedError?.violations)
+      ? nestedError.violations
+      : undefined;
+
+  const options: AstroidErrorOptions & TransactionXdrOption & StellarCodeOptions = {
+    code: codes[0] ?? 'SIMULATION_FAILED',
+    status: 400,
+    transactionXdr,
+    details: record,
+    stellarCode,
+    operationCode,
+  };
+
+  if (
+    codes.includes('POLICY_VIOLATION') ||
+    record?.allowed === false ||
+    nestedError?.allowed === false ||
+    (violations !== undefined && violations.length > 0)
+  ) {
+    return new SimulationPolicyViolationError(messageValue, options);
+  }
+
+  if (
+    codes.some((code) =>
+      ['op_underfunded', 'op_low_reserve', 'tx_insufficient_balance', 'INSUFFICIENT_FUNDS', 'INSUFFICIENT_BALANCE'].includes(code),
+    )
+  ) {
+    return new SimulationInsufficientBalanceError(messageValue, options);
+  }
+
+  return new TransactionSimulationError(messageValue, options);
+}
+
+/** Alias for {@link mapSimulationFailure}. */
+export const mapSimulationError = mapSimulationFailure;
+
 /**
  * Error thrown when transaction submission fails on the Stellar network or API backend.
  */

@@ -23,6 +23,16 @@
 import { z } from 'zod';
 
 import type { AgentInitialBudget, AgentMetadata, CreateAgentDto, UpdateAgentDto } from './agent.js';
+import type {
+  BudgetAllocationStatus,
+  BudgetAllocationThresholds,
+  BudgetAlert,
+  BudgetUtilization,
+  CreateBudgetAlertInput,
+  SetBudgetThresholdsInput,
+  UpdateBudgetAlertInput,
+} from './budget.js';
+import type { TransactionSimulationOutcome, TransactionSimulationRemoteResult } from './transaction-simulation.js';
 import { POLICY_REASON_CODE_VALUES } from './policy.js';
 
 /* -------------------------------------------------------------------------- */
@@ -101,6 +111,134 @@ export const TransactionStatusSchema = z.enum([
   'CANCELLED',
   'FAILED',
 ]);
+
+/** Transaction simulation status values returned by the Astroid API. */
+export const TransactionSimulationStatusSchema = z.enum([
+  'success',
+  'failed',
+  'fee_bump_required',
+  'policy_violation',
+]);
+
+/** Structured Stellar diagnostics included in a simulation failure. */
+export const TransactionSimulationDiagnosticsSchema = z.object({
+  stellarCode: z.string().optional(),
+  operationCode: z.string().optional(),
+  operationResultCodes: z.array(z.string()).optional(),
+  failedOperationIndex: z.number().int().nonnegative().optional(),
+  detail: z.string().optional(),
+});
+
+/** Soroban/resource metrics reported for a simulated transaction. */
+export const TransactionResourceEstimateSchema = z.object({
+  cpuInstructions: z.number().finite().nonnegative().optional(),
+  memoryBytes: z.number().finite().nonnegative().optional(),
+  readBytes: z.number().finite().nonnegative().optional(),
+  writeBytes: z.number().finite().nonnegative().optional(),
+  readEntries: z.number().finite().nonnegative().optional(),
+  writeEntries: z.number().finite().nonnegative().optional(),
+  resourceFee: z.number().finite().nonnegative().optional(),
+  transactionSizeBytes: z.number().finite().nonnegative().optional(),
+});
+
+/** Runtime validator for a single transaction policy violation. */
+export const TransactionSimulationPolicyViolationSchema = z.object({
+  policyId: z.string().min(1),
+  policyName: z.string().optional(),
+  policyType: z.string().optional(),
+  message: z.string().min(1),
+  reasonCode: z.union([z.string(), PolicyReasonCodeSchema]).optional(),
+  limit: z.union([z.number(), z.string()]).optional(),
+  actual: z.union([z.number(), z.string()]).optional(),
+});
+
+/** Runtime validator for a transaction policy evaluation. */
+export const TransactionSimulationPolicyEvaluationSchema = z.object({
+  allowed: z.boolean(),
+  denied: z.boolean().optional(),
+  decision: z.enum(['ALLOWED', 'DENIED']).optional(),
+  reasonCode: z.union([z.string(), PolicyReasonCodeSchema]).optional(),
+  violations: z.array(TransactionSimulationPolicyViolationSchema),
+  requiredApprovals: z.array(z.string()).optional(),
+  explanation: z.string().optional(),
+});
+
+/** Runtime validator for the optional remote half of a transaction simulation. */
+export const TransactionSimulationRemoteResultSchema: z.ZodType<TransactionSimulationRemoteResult> = z.object({
+  performed: z.boolean(),
+  success: z.boolean(),
+  status: TransactionSimulationStatusSchema.optional(),
+  errorCode: z.string().optional(),
+  errorMessage: z.string().optional(),
+  diagnostics: TransactionSimulationDiagnosticsSchema.optional(),
+  resourceUsage: TransactionResourceEstimateSchema.optional(),
+  estimatedFee: z.number().finite().nonnegative().optional(),
+  policyEvaluation: TransactionSimulationPolicyEvaluationSchema.optional(),
+  failureReasons: z.array(z.string()).optional(),
+});
+
+/** Inferred TypeScript type for {@link TransactionSimulationRemoteResultSchema}. */
+export type InferredTransactionSimulationRemoteResult = z.infer<
+  typeof TransactionSimulationRemoteResultSchema
+>;
+
+/** Runtime validator for an API response envelope used for simulation reporting. */
+export const TransactionSimulationResponseSchema = z
+  .object({
+    success: z.boolean().optional(),
+    status: TransactionSimulationStatusSchema.optional(),
+    feeCharged: z.union([z.string(), z.number()]).optional(),
+    estimatedFee: z.union([z.string(), z.number()]).optional(),
+    fee: z.union([z.string(), z.number()]).optional(),
+    minResourceFee: z.union([z.string(), z.number()]).optional(),
+    resultXdr: z.string().optional(),
+    diagnostics: z.unknown().optional(),
+    resourceUsage: z.unknown().optional(),
+    resources: z.unknown().optional(),
+    policyEvaluation: z.unknown().optional(),
+    violations: z.unknown().optional(),
+    error: z.unknown().optional(),
+    code: z.string().optional(),
+    errorCode: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .passthrough()
+  .refine(
+    (value) =>
+      value.success !== undefined ||
+      value.status !== undefined ||
+      value.resultXdr !== undefined ||
+      value.message !== undefined ||
+      value.error !== undefined,
+    { message: 'Expected a transaction simulation response envelope' },
+  );
+
+/** Runtime validator for a complete simulation outcome. */
+export const TransactionSimulationResultSchema: z.ZodType<TransactionSimulationOutcome> = z.object({
+  viable: z.boolean(),
+  valid: z.boolean(),
+  operationCount: z.number().int().nonnegative(),
+  baseFee: z.number().finite().nonnegative(),
+  estimatedFee: z.number().finite().nonnegative(),
+  resourceUsage: TransactionResourceEstimateSchema.optional(),
+  diagnostics: TransactionSimulationDiagnosticsSchema.optional(),
+  policyEvaluation: TransactionSimulationPolicyEvaluationSchema.optional(),
+  violations: z.array(TransactionSimulationPolicyViolationSchema).optional(),
+  failureReasons: z.array(z.string()).optional(),
+  sourceAccount: z.string().optional(),
+  transactionXdr: z.string().optional(),
+  remote: TransactionSimulationRemoteResultSchema.optional(),
+  errorCode: z.string().optional(),
+  errorMessage: z.string().optional(),
+  success: z.boolean().optional(),
+  status: TransactionSimulationStatusSchema.optional(),
+});
+
+/** Inferred API-envelope type for {@link TransactionSimulationResponseSchema}. */
+export type InferredTransactionSimulationResponse = z.infer<typeof TransactionSimulationResponseSchema>;
+
+/** Inferred TypeScript type for {@link TransactionSimulationResultSchema}. */
+export type InferredTransactionSimulationResult = z.infer<typeof TransactionSimulationResultSchema>;
 
 export const RiskBandSchema = z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
 
@@ -482,6 +620,114 @@ export const BudgetSchema = z.object({
 
 /** The TypeScript type inferred from {@link BudgetSchema} (issue #265). */
 export type InferredBudget = z.infer<typeof BudgetSchema>;
+
+/** Bucketed health state for a budget allocation. */
+export const BudgetAllocationStateSchema = z.enum([
+  'healthy',
+  'warning',
+  'critical',
+  'exhausted',
+]);
+
+/** Runtime validator for a point-in-time budget allocation status. */
+export const BudgetAllocationStatusSchema: z.ZodType<BudgetAllocationStatus> = z.object({
+  budgetId: z.string().min(1),
+  limit: DecimalStringSchema,
+  spent: DecimalStringSchema,
+  remaining: DecimalStringSchema,
+  utilization: z.number().finite().min(0),
+  percent: z.number().finite().min(0),
+  state: BudgetAllocationStateSchema,
+  wouldExceed: z.boolean().optional(),
+});
+
+/** Inferred TypeScript type for {@link BudgetAllocationStatusSchema}. */
+export type InferredBudgetAllocationStatus = z.infer<typeof BudgetAllocationStatusSchema>;
+
+/** Runtime validator for a complete budget utilization snapshot. */
+export const BudgetUtilizationSchema: z.ZodType<BudgetUtilization> = z.object({
+  budgetId: z.string().min(1),
+  period: BudgetPeriodSchema,
+  periodStart: IsoDateTimeSchema,
+  periodEnd: IsoDateTimeSchema,
+  limit: DecimalStringSchema,
+  spent: DecimalStringSchema,
+  remaining: DecimalStringSchema,
+  utilization: z.number().finite().min(0),
+  percent: z.number().finite().min(0),
+  state: BudgetAllocationStateSchema,
+  wouldExceed: z.boolean().optional(),
+});
+
+/** Inferred TypeScript type for {@link BudgetUtilizationSchema}. */
+export type InferredBudgetUtilization = z.infer<typeof BudgetUtilizationSchema>;
+
+/** Runtime validator for warning and critical utilization thresholds. */
+export const BudgetAllocationThresholdsSchema: z.ZodType<BudgetAllocationThresholds> = z
+  .object({
+    warnAt: z.number().finite().min(1).max(100).optional(),
+    criticalAt: z.number().finite().min(1).max(100).optional(),
+  })
+  .refine(
+    (value) =>
+      value.warnAt === undefined ||
+      value.criticalAt === undefined ||
+      value.warnAt <= value.criticalAt,
+    { message: 'criticalAt must be greater than or equal to warnAt', path: ['criticalAt'] },
+  );
+
+/** Inferred TypeScript type for {@link BudgetAllocationThresholdsSchema}. */
+export type InferredBudgetAllocationThresholds = z.infer<
+  typeof BudgetAllocationThresholdsSchema
+>;
+
+/** Delivery channel for a budget threshold alert. */
+export const BudgetAlertChannelSchema = z.enum(['EMAIL', 'WEBHOOK', 'SLACK', 'DASHBOARD']);
+
+/** Lifecycle status for a budget threshold alert. */
+export const BudgetAlertStatusSchema = z.enum(['ACTIVE', 'PAUSED', 'TRIGGERED']);
+
+/** Runtime validator for a configured budget alert. */
+export const BudgetAlertSchema: z.ZodType<BudgetAlert> = z.object({
+  id: z.string().min(1),
+  budgetId: z.string().min(1),
+  organizationId: z.string().min(1),
+  thresholdPercent: z.number().finite().min(1).max(1000),
+  channel: BudgetAlertChannelSchema,
+  target: z.string(),
+  status: BudgetAlertStatusSchema,
+  recurring: z.boolean(),
+  lastTriggeredAt: IsoDateTimeSchema.nullable().optional(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+
+/** Inferred TypeScript type for {@link BudgetAlertSchema}. */
+export type InferredBudgetAlert = z.infer<typeof BudgetAlertSchema>;
+
+/** Runtime validator for creating a budget threshold alert. */
+export const CreateBudgetAlertInputSchema: z.ZodType<CreateBudgetAlertInput> = z.object({
+  thresholdPercent: z.number().finite().min(1).max(1000),
+  channel: BudgetAlertChannelSchema,
+  target: z.string().optional(),
+  recurring: z.boolean().optional(),
+});
+
+/** Runtime validator for updating a budget threshold alert. */
+export const UpdateBudgetAlertInputSchema: z.ZodType<UpdateBudgetAlertInput> = z.object({
+  thresholdPercent: z.number().finite().min(1).max(1000).optional(),
+  channel: BudgetAlertChannelSchema.optional(),
+  recurring: z.boolean().optional(),
+  status: z.enum(['ACTIVE', 'PAUSED']).optional(),
+});
+
+/** Runtime validator for replacing a budget's configured threshold percentages. */
+export const SetBudgetThresholdsInputSchema: z.ZodType<SetBudgetThresholdsInput> = z.object({
+  thresholds: z.array(z.number().finite().min(1).max(100)),
+});
+
+/** Inferred TypeScript type for {@link SetBudgetThresholdsInputSchema}. */
+export type InferredSetBudgetThresholdsInput = z.infer<typeof SetBudgetThresholdsInputSchema>;
 
 /** Budget history entry. */
 export const BudgetHistoryEntrySchema = z.object({
