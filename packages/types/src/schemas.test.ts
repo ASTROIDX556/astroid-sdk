@@ -35,6 +35,11 @@ import {
   // Agent DTO schemas (issue #215)
   CreateAgentDtoSchema,
   UpdateAgentDtoSchema,
+  BudgetAllocationStatusSchema,
+  BudgetUtilizationSchema,
+  BudgetAllocationThresholdsSchema,
+  BudgetAlertSchema,
+  SetBudgetThresholdsInputSchema,
   AgentMetadataSchema,
   AgentInitialBudgetSchema,
   StellarPublicKeySchema,
@@ -1062,6 +1067,59 @@ describe('Agent DTO schemas (issue #215)', () => {
         false,
       );
     });
+  });
+});
+
+describe('Budget utilization and threshold schemas', () => {
+  it('accepts allocation, utilization, threshold, and alert payloads', () => {
+    expect(BudgetAllocationStatusSchema.safeParse({
+      budgetId: 'bud_1', limit: '100', spent: '80', remaining: '20',
+      utilization: 0.8, percent: 80, state: 'warning',
+    }).success).toBe(true);
+
+    expect(BudgetUtilizationSchema.safeParse({
+      budgetId: 'bud_1', period: 'MONTHLY', periodStart: '2026-01-01T00:00:00.000Z',
+      periodEnd: '2026-02-01T00:00:00.000Z', limit: '100', spent: '80', remaining: '20',
+      utilization: 0.8, percent: 80, state: 'warning',
+    }).success).toBe(true);
+
+    expect(BudgetAllocationThresholdsSchema.safeParse({ warnAt: 80, criticalAt: 95 }).success).toBe(true);
+    expect(SetBudgetThresholdsInputSchema.safeParse({ thresholds: [50, 80, 100] }).success).toBe(true);
+    expect(BudgetAlertSchema.safeParse({
+      id: 'alt_1', budgetId: 'bud_1', organizationId: 'org_1', thresholdPercent: 80,
+      channel: 'DASHBOARD', target: '', status: 'ACTIVE', recurring: true,
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    }).success).toBe(true);
+  });
+
+  it('rejects malformed utilization and threshold structures', () => {
+    expect(BudgetAllocationStatusSchema.safeParse({ budgetId: '', limit: '100' }).success).toBe(false);
+    expect(BudgetUtilizationSchema.safeParse({ budgetId: 'bud_1', utilization: -1 }).success).toBe(false);
+    expect(BudgetAllocationThresholdsSchema.safeParse({ warnAt: 95, criticalAt: 80 }).success).toBe(false);
+    expect(SetBudgetThresholdsInputSchema.safeParse({ thresholds: [0, 101] }).success).toBe(false);
+  });
+});
+
+describe('Budget utilization and threshold schemas', () => {
+  it('accepts valid allocation, utilization, threshold, and alert payloads', () => {
+    expect(BudgetAllocationStatusSchema.safeParse({
+      budgetId: 'bud_1', limit: '100', spent: '80', remaining: '20',
+      utilization: 0.8, percent: 80, state: 'warning',
+    }).success).toBe(true);
+    expect(BudgetUtilizationSchema.safeParse({
+      budgetId: 'bud_1', period: 'MONTHLY', periodStart: '2026-01-01T00:00:00.000Z',
+      periodEnd: '2026-02-01T00:00:00.000Z', limit: '100', spent: '80', remaining: '20',
+      utilization: 0.8, percent: 80, state: 'warning',
+    }).success).toBe(true);
+    expect(BudgetAllocationThresholdsSchema.safeParse({ warnAt: 80, criticalAt: 95 }).success).toBe(true);
+    expect(SetBudgetThresholdsInputSchema.safeParse({ thresholds: [50, 80, 100] }).success).toBe(true);
+  });
+
+  it('rejects malformed utilization and threshold structures', () => {
+    expect(BudgetAllocationStatusSchema.safeParse({ budgetId: '', limit: '100' }).success).toBe(false);
+    expect(BudgetUtilizationSchema.safeParse({ budgetId: 'bud_1', utilization: -1 }).success).toBe(false);
+    expect(BudgetAllocationThresholdsSchema.safeParse({ warnAt: 95, criticalAt: 80 }).success).toBe(false);
+    expect(SetBudgetThresholdsInputSchema.safeParse({ thresholds: [0, 101] }).success).toBe(false);
   });
 });
 
