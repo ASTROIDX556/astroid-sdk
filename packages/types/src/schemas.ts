@@ -239,6 +239,12 @@ export const AgentSchema = z.object({
  */
 export type InferredAgent = z.infer<typeof AgentSchema>;
 
+/** Runtime validator for an agent entity returned by an API response. */
+export const AgentResponseSchema = AgentSchema;
+
+/** Inferred TypeScript type for {@link AgentResponseSchema}. */
+export type AgentResponse = z.infer<typeof AgentResponseSchema>;
+
 /** Wallet entity. */
 export const WalletSchema = z.object({
   id: z.string(),
