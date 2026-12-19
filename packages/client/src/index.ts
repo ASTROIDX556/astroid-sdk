@@ -35,6 +35,7 @@ import {
   type RequestOptionsExtras,
   type RetryOptions,
   type RetryConfig,
+  type BackoffStrategy,
 } from '@astroid/core';
 import type { PaginatedResponse, PaginationParams, ResponseMeta } from '@astroid/types';
 import {
@@ -137,6 +138,8 @@ export interface AstroidClientConfig extends CoreClientConfig {
    * Default `true`; set to `false` for deterministic delays.
    */
   jitter?: boolean;
+  /** Optional custom retry delay strategy; result is clamped to maxDelayMs. */
+  backoffStrategy?: BackoffStrategy;
   /**
    * Base retry delay in ms. Legacy alias for {@link AstroidClientConfig.minTimeout}.
    * @deprecated Prefer `minTimeout` or `baseDelay`.
@@ -774,6 +777,7 @@ function normalizeConfig(config: AstroidClientConfig): CoreClientConfig {
     retryableStatuses,
     retryableStatusCodes,
     jitter,
+    backoffStrategy,
     retry,
     retryPolicy,
     retryOptions,
@@ -792,6 +796,7 @@ function normalizeConfig(config: AstroidClientConfig): CoreClientConfig {
   const resolvedStatuses = retryableStatuses ?? retryableStatusCodes;
   if (resolvedStatuses !== undefined) shorthand.retryableStatuses = resolvedStatuses;
   if (jitter !== undefined) shorthand.jitter = jitter;
+  if (backoffStrategy !== undefined) shorthand.backoffStrategy = backoffStrategy;
 
   const rawRetry = retry ?? retryPolicy ?? retryOptions;
 
@@ -865,6 +870,8 @@ export {
   type RateLimitConfig,
   type RetryOptions,
   type RetryConfig,
+  type BackoffStrategy,
+  type BackoffStrategyContext,
   type RetryMiddlewareOptions,
 } from '@astroid/core';
 // Retry policy helpers from the modular `retry` entry point. `createRetryMiddleware`

@@ -245,7 +245,12 @@ export class HttpClient {
           if (!isTransportFailure(typed)) throw typed;
           if (retry && prepared.retryable && attempt < maxAttempts) {
             lastError = typed;
-            const delay = backoffDelay(attempt, retry);
+            const customDelay = retry.backoffStrategy
+              ? retry.backoffStrategy({ attempt, baseDelayMs: retry.baseDelayMs, maxDelayMs: retry.maxDelayMs, error: typed })
+              : undefined;
+            const delay = customDelay !== undefined && Number.isFinite(customDelay)
+              ? Math.min(Math.max(0, customDelay), retry.maxDelayMs)
+              : backoffDelay(attempt, retry);
             if (contextOptions?.onRetry) {
               contextOptions.onRetry(attempt, typed, delay, prepared);
             }
@@ -258,7 +263,12 @@ export class HttpClient {
         const networkError = toNetworkError(err);
         if (retry && prepared.retryable && attempt < maxAttempts) {
           lastError = networkError;
-          const delay = backoffDelay(attempt, retry);
+          const customDelay = retry.backoffStrategy
+            ? retry.backoffStrategy({ attempt, baseDelayMs: retry.baseDelayMs, maxDelayMs: retry.maxDelayMs, error: networkError })
+            : undefined;
+          const delay = customDelay !== undefined && Number.isFinite(customDelay)
+            ? Math.min(Math.max(0, customDelay), retry.maxDelayMs)
+            : backoffDelay(attempt, retry);
           if (contextOptions?.onRetry) {
             contextOptions.onRetry(attempt, networkError, delay, prepared);
           }
@@ -436,6 +446,17 @@ export class HttpClient {
     retry: RetryConfig | null = this.config.retry,
   ): number {
     if (!retry) return 0;
+    if (retry.backoffStrategy) {
+      const customDelay = retry.backoffStrategy({
+        attempt,
+        baseDelayMs: retry.baseDelayMs,
+        maxDelayMs: retry.maxDelayMs,
+        status: raw.status,
+      });
+      if (Number.isFinite(customDelay)) {
+        return Math.min(Math.max(0, customDelay), retry.maxDelayMs);
+      }
+    }
     const isRetryable =
       isRetryableStatus(raw.status) ||
       Boolean(retry.retryableStatuses?.includes(raw.status)) ||

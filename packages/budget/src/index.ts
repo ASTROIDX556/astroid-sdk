@@ -1,6 +1,19 @@
 export * from './calculator.js';
 export * from './budget.js';
 export * from './helpers.js';
+export {
+  BudgetAmountSchema,
+  BudgetPeriodDtoSchema,
+  BudgetThresholdPercentSchema,
+  CreateBudgetDtoSchema,
+  UpdateBudgetDtoSchema,
+  parseCreateBudgetDto,
+  parseUpdateBudgetDto,
+  isValidCreateBudgetDto,
+  isValidUpdateBudgetDto,
+  type CreateBudgetDto,
+  type UpdateBudgetDto,
+} from './schemas.js';
 
 // `metrics.ts`/`validation.ts` both define `SpendRequest`, and `metrics.ts`/
 // `utils.ts` both export `calculateUtilization` with different signatures
