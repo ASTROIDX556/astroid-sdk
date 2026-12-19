@@ -240,6 +240,45 @@ export function normalizeBudgetThresholds(
  * if (result.reached) notify(`Spend at ${result.percent}%`);
  * ```
  */
+/**
+ * Evaluate a budget's current spend and emit a threshold alert descriptor.
+ *
+ * Unlike {@link createBudgetThresholdMonitor}, this helper is stateless: it
+ * compares current spend against configured markers and returns at most one
+ * alert for the highest crossed threshold. It is safe for zero-limit budgets
+ * and clamps utilization to a non-negative percentage.
+ *
+ * @param budget The budget limit and identifier.
+ * @param currentSpend Current spend amount (decimal string or number).
+ * @param thresholds Optional threshold percentages. Defaults to 80, 95, 100.
+ * @returns An alert descriptor, or `null` when no threshold is crossed.
+ *
+ * @example
+ * ```ts
+ * evaluateBudgetUtilization({ id: 'bud_1', limitAmount: '100', spent: '80' }, '80');
+ * // => { budgetId: 'bud_1', threshold: 80, percent: 80, ... }
+ * ```
+ */
+export function evaluateBudgetUtilization(
+  budget: BudgetThresholdSubject,
+  currentSpend: DecimalString | number,
+  thresholds: readonly BudgetThresholdInput[] = DEFAULT_BUDGET_THRESHOLDS,
+): BudgetThresholdAlert | null {
+  const evaluated = evaluateBudgetThresholds(
+    { ...budget, spent: String(currentSpend) },
+    { thresholds },
+  );
+  if (!evaluated.reached || evaluated.threshold === null) return null;
+  const match = evaluated.matches.find((entry) => entry.threshold === evaluated.threshold);
+  return {
+    budgetId: evaluated.budgetId,
+    threshold: evaluated.threshold,
+    ...(match?.label !== undefined ? { label: match.label } : {}),
+    percent: evaluated.percent,
+    evaluation: evaluated,
+  };
+}
+
 export function evaluateBudgetThresholds(
   budget: BudgetThresholdSubject,
   options: BudgetThresholdOptions = {},

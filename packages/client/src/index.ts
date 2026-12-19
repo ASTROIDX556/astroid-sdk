@@ -988,6 +988,7 @@ export {
   parseErrorResponse,
   parseErrorBody,
   type ParsedError,
+  type ApiErrorEnvelope,
 } from './errors.js';
 export { createErrorParserMiddleware } from './error-parser-middleware.js';
 // removed duplicate export of createCorrelationMiddleware
