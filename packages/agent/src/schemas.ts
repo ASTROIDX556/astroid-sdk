@@ -87,9 +87,12 @@ export const AgentQueryParamsSchema: z.ZodType<ListAgentsParams> = z
         { message: 'Expected a valid agent role' },
       )
       .optional(),
+    from: z.string().datetime({ offset: true }).optional(),
+    to: z.string().datetime({ offset: true }).optional(),
     tag: nonBlankString.optional(),
     search: nonBlankString.optional(),
   })
+  .strict()
   .refine((value) => !(value.page !== undefined && value.cursor !== undefined), {
     message: 'Pass either "page" or "cursor", not both',
     path: ['cursor'],
