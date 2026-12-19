@@ -5,6 +5,7 @@ import {
   DEFAULT_BUDGET_THRESHOLDS,
   createBudgetThresholdMonitor,
   evaluateBudgetThresholds,
+  evaluateBudgetUtilization,
   getHighestReachedThreshold,
   normalizeBudgetThresholds,
   type BudgetThresholdSubject,
@@ -14,6 +15,29 @@ import {
 function budget(spent: string, limitAmount: string, id = 'bud_1'): BudgetThresholdSubject {
   return { id, limitAmount, spent };
 }
+
+describe('evaluateBudgetUtilization', () => {
+  it('returns null below configured thresholds', () => {
+    expect(evaluateBudgetUtilization(budget('70', '100'), '70', [80, 90, 100])).toBeNull();
+  });
+
+  it('returns an alert exactly at 80%', () => {
+    expect(evaluateBudgetUtilization(budget('80', '100'), '80', [80, 90, 100])).toMatchObject({
+      budgetId: 'bud_1', threshold: 80, percent: 80,
+    });
+  });
+
+  it('returns the highest crossed threshold when over 100%', () => {
+    expect(evaluateBudgetUtilization(budget('150', '100'), '150', [80, 90, 100])).toMatchObject({
+      threshold: 100, percent: 150,
+    });
+  });
+
+  it('handles zero-limit budgets without treating idle spend as crossing', () => {
+    expect(evaluateBudgetUtilization(budget('0', '0'), '0', [80, 100])).toBeNull();
+    expect(evaluateBudgetUtilization(budget('1', '0'), '1', [80, 100])).toMatchObject({ threshold: 100, percent: 100 });
+  });
+});
 
 describe('evaluateBudgetThresholds (#530)', () => {
   it('reports no alert below the lowest threshold', () => {

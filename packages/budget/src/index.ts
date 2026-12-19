@@ -42,6 +42,7 @@ export {
   DEFAULT_BUDGET_THRESHOLDS,
   createBudgetThresholdMonitor,
   evaluateBudgetThresholds,
+  evaluateBudgetUtilization,
   getHighestReachedThreshold,
   normalizeBudgetThresholds,
   type BudgetThresholdAlert,
