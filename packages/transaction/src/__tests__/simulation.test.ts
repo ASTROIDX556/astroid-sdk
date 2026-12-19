@@ -3,9 +3,28 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-base';
 import { HttpClient } from '@astroid/core';
-import { ValidationError } from '@astroid/errors';
+import { TransactionSimulationError } from '../errors.js';
 import { simulateTransaction } from '../simulation.js';
+
+function buildSampleXdr(): string {
+  const keypair = Keypair.random();
+  return new TransactionBuilder(new Account(keypair.publicKey(), '1'), {
+    fee: '100',
+    networkPassphrase: Networks.TESTNET,
+  })
+    .addOperation(
+      Operation.payment({
+        destination: keypair.publicKey(),
+        asset: Asset.native(),
+        amount: '1',
+      }),
+    )
+    .setTimeout(30)
+    .build()
+    .toXDR();
+}
 
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify({ success: true, data }), {
@@ -27,54 +46,74 @@ function client(fetchImpl: typeof fetch): { http: HttpClient; fetch: ReturnType<
 
 describe('simulateTransaction wrapper', () => {
   it('sends the transaction XDR string to /transactions/simulate and returns the result', async () => {
+    const transactionXdr = buildSampleXdr();
     const simResult = {
       success: true,
-      feeCharged: '100',
-      resultXdr: 'AAAA==',
-      policyCompliance: { compliant: true },
+      status: 'success',
+      estimatedFee: 150,
+      resourceUsage: { cpuInstructions: 1000 },
     };
     const { http, fetch } = client(async () => jsonResponse(simResult));
 
-    const res = await simulateTransaction('AAAAFA==', { client: http });
+    const res = await simulateTransaction(transactionXdr, {
+      client: http,
+      networkPassphrase: Networks.TESTNET,
+    });
 
-    expect(res).toEqual(simResult);
+    expect(res).toMatchObject({ viable: true, success: true, status: 'success' });
+    expect(res.remote?.data).toEqual(simResult);
+    expect(res.estimatedFee).toBe(150);
+    expect(res.resourceUsage).toEqual({ cpuInstructions: 1000 });
     expect(fetch).toHaveBeenCalledOnce();
     const [url, init] = fetch.mock.calls[0]!;
     expect(String(url)).toContain('/transactions/simulate');
     expect((init as RequestInit).method).toBe('POST');
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({
-      transactionXdr: 'AAAAFA==',
+      transactionXdr,
     });
   });
 
   it('accepts a full simulation request object with walletId and networkPassphrase', async () => {
+    const transactionXdr = buildSampleXdr();
     const simResult = {
       success: false,
-      feeCharged: '100',
-      diagnostics: { code: 'op_underfunded', message: 'Not enough balance' },
+      status: 'failed',
+      code: 'SIMULATION_FAILED',
+      message: 'Not enough balance',
+      diagnostics: {
+        stellarCode: 'tx_failed',
+        operationCode: 'op_underfunded',
+        detail: 'Not enough balance',
+      },
     };
     const { http, fetch } = client(async () => jsonResponse(simResult));
 
-    const res = await simulateTransaction('AAAAFA==', {
+    const res = await simulateTransaction(transactionXdr, {
       client: http,
       walletId: 'w_1',
-      networkPassphrase: 'Test SDF Network ; September 2015',
+      networkPassphrase: Networks.TESTNET,
     });
 
-    expect(res).toEqual(simResult);
+    expect(res).toMatchObject({
+      viable: false,
+      success: false,
+      status: 'failed',
+      errorCode: 'SIMULATION_FAILED',
+      errorMessage: 'Not enough balance',
+      diagnostics: { stellarCode: 'tx_failed', operationCode: 'op_underfunded' },
+    });
     const [, init] = fetch.mock.calls[0]!;
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({
-      transactionXdr: 'AAAAFA==',
+      transactionXdr,
       walletId: 'w_1',
-      networkPassphrase: 'Test SDF Network ; September 2015',
     });
   });
 
-  it('throws a ValidationError if transactionXdr is missing or empty', async () => {
-    const { http } = client(async () => jsonResponse({}));
+  it('returns an invalid-envelope outcome if transactionXdr is missing or empty', async () => {
+    const result = await simulateTransaction('');
 
-    await expect(simulateTransaction('', { client: http })).rejects.toThrowError(
-      ValidationError,
-    );
+    expect(result.viable).toBe(false);
+    expect(result.errorCode).toBe('INVALID_ENVELOPE');
+    expect(result.error).toBeInstanceOf(TransactionSimulationError);
   });
 });

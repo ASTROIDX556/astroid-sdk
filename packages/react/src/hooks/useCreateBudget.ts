@@ -15,6 +15,7 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 import { queryKeys, useAstroidClient } from '../hooks.js';
+import { agentBudgetKeys } from './useAgentBudget.js';
 import type { Budget, CreateBudgetInput } from '@astroid/types';
 
 /** TypeScript alias for budget creation mutation variables. */
@@ -89,6 +90,9 @@ export function useCreateBudget(options?: UseCreateBudgetOptions): UseCreateBudg
         await queryClient.invalidateQueries({ queryKey: queryKeys.budgets.list() });
       } else {
         await queryClient.invalidateQueries({ queryKey: queryKeys.budgets.all });
+      }
+      if (data.agentId) {
+        await queryClient.invalidateQueries({ queryKey: agentBudgetKeys.all(data.agentId) });
       }
       if (options?.onSuccess) {
         await options.onSuccess(data, variables, context);

@@ -231,6 +231,12 @@ export const AgentSchema = z.object({
   deletedAt: IsoDateTimeSchema.nullable().optional(),
 });
 
+/** Runtime validator for an Agent entity returned by the API. */
+export const AgentResponseSchema = AgentSchema;
+
+/** Type inferred from {@link AgentResponseSchema} for API agent responses. */
+export type AgentResponse = z.infer<typeof AgentResponseSchema>;
+
 /**
  * The TypeScript type inferred from {@link AgentSchema} (issue #265).
  *

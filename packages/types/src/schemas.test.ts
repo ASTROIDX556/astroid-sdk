@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   AgentSchema,
+  AgentResponseSchema,
   WalletSchema,
   PolicySchema,
   BudgetSchema,
@@ -223,6 +224,11 @@ describe('Zod schemas — valid payloads', () => {
   it('AgentSchema validates a correct agent', () => {
     const result = AgentSchema.safeParse(validAgent);
     expect(result.success).toBe(true);
+  });
+
+  it('AgentResponseSchema validates the API agent response and rejects malformed payloads', () => {
+    expect(AgentResponseSchema.safeParse(validAgent).success).toBe(true);
+    expect(AgentResponseSchema.safeParse({ ...validAgent, status: 'RUNNING' }).success).toBe(false);
   });
 
   it('WalletSchema validates a correct wallet', () => {
