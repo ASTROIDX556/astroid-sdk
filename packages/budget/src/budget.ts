@@ -18,6 +18,7 @@
  * @module
  */
 
+import { parseCreateBudgetDto, parseUpdateBudgetDto } from './schemas.js';
 import type {
   Budget,
   BudgetAlert,
@@ -334,7 +335,8 @@ export class BudgetClient {
    * ```
    */
   async create(input: CreateBudgetInput): Promise<Budget> {
-    return this.http.post<Budget>(BASE_PATH, input);
+    const validated = parseCreateBudgetDto(input);
+    return this.http.post<Budget>(BASE_PATH, validated);
   }
 
   /**
@@ -473,7 +475,8 @@ export class BudgetClient {
    * ```
    */
   async update(budgetId: string, input: UpdateBudgetInput): Promise<Budget> {
-    return this.http.patch<Budget>(`${BASE_PATH}/${encodeURIComponent(budgetId)}`, input);
+    const validated = parseUpdateBudgetDto(input);
+    return this.http.patch<Budget>(`${BASE_PATH}/${encodeURIComponent(budgetId)}`, validated);
   }
 
   /**

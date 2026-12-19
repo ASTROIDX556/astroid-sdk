@@ -53,6 +53,23 @@ export interface AuthConfig {
  * };
  * ```
  */
+/** Context passed to a custom retry backoff strategy. */
+export interface BackoffStrategyContext {
+  /** 1-based retry attempt number. */
+  attempt: number;
+  /** Configured base delay in milliseconds. */
+  baseDelayMs: number;
+  /** Configured maximum delay in milliseconds. */
+  maxDelayMs: number;
+  /** HTTP status code, when the retry was triggered by a response. */
+  status?: number;
+  /** Error that triggered the retry, when available. */
+  error?: unknown;
+}
+
+/** Custom retry delay function. Return a non-negative delay in milliseconds. */
+export type BackoffStrategy = (context: BackoffStrategyContext) => number;
+
 export interface RetryOptions {
   /** Maximum number of retries after the first attempt. Default 3. */
   maxRetries?: number;
@@ -90,6 +107,8 @@ export interface RetryOptions {
    * `shouldRetryStatus` on the retry middleware takes precedence over this.
    */
   retryableStatusCodes?: number[];
+  /** Optional custom strategy; its result is capped at maxDelayMs. */
+  backoffStrategy?: BackoffStrategy;
 }
 
 /**
