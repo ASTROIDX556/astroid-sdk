@@ -76,3 +76,22 @@ export function useBudgetAlertSubscriptions(
 ): UseQueryResult<Paginated<BudgetAlert>, Error> {
   return useBudgetAlerts(budgetId, params, options);
 }
+
+/**
+ * Fetch configured budget threshold alerts using the threshold-oriented API name.
+ *
+ * The hook shares the alert query key and cache with {@link useBudgetAlerts},
+ * so threshold mutations invalidate both views consistently.
+ *
+ * @param budgetId Budget whose thresholds should be fetched, or `undefined` to disable.
+ * @param params Optional status/channel filters and pagination.
+ * @param options Optional polling, enabled, and cache freshness controls.
+ * @returns A TanStack Query result containing the configured threshold alerts.
+ */
+export function useBudgetThresholds(
+  budgetId: string | undefined,
+  params?: ListBudgetAlertsParams,
+  options: UseBudgetAlertsOptions = {},
+): UseQueryResult<Paginated<BudgetAlert>, Error> {
+  return useBudgetAlerts(budgetId, params, options);
+}
