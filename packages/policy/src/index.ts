@@ -34,6 +34,9 @@ import {
 } from './schemas.js';
 import { ValidationError } from '@astroid/errors';
 
+/** Fluent local policy simulation request builder. */
+export { PolicySimulationBuilder, simulationParams } from './simulation-params.js';
+
 /**
  * The client-side (offline) policy engine. `evaluatePolicyRules` is the pure
  * evaluator that takes a set of policy rules and a transaction payload and

@@ -92,6 +92,15 @@ export {
   type UseCreateBudgetResult,
 } from './hooks/use-budgets.js';
 export {
+  useUpdateBudget as useBudgetMutation,
+  useAllocateBudget,
+  useUpdateBudgetThreshold,
+  invalidateBudgetMutations,
+  type UpdateBudgetMutationVariables,
+  type AllocateBudgetVariables,
+  type CreateBudgetThresholdMutationVariables,
+} from './hooks/use-budget-mutations.js';
+export {
   useBudget,
   useBudgetUtilization,
   useBudgetThreshold,
