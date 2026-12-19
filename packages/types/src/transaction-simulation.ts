@@ -317,3 +317,32 @@ export interface TransactionSimulationResult {
     }>;
   };
 }
+
+/**
+ * Runtime shape accepted from the transaction simulation endpoint.
+ *
+ * API versions may return either the older `success`/`feeCharged` fields or
+ * the newer `status`/`estimatedFee` fields. The response is intentionally
+ * extensible so callers can retain backend-specific diagnostic metadata.
+ */
+export interface TransactionSimulationResponse {
+  ok?: boolean;
+  success?: boolean;
+  status?: TransactionSimulationStatus;
+  feeCharged?: string | number;
+  estimatedFee?: string | number;
+  fee?: string | number;
+  minResourceFee?: string | number;
+  resultXdr?: string;
+  diagnostics?: unknown;
+  resourceUsage?: unknown;
+  resources?: unknown;
+  policyCompliance?: unknown;
+  policyEvaluation?: unknown;
+  violations?: unknown;
+  error?: unknown;
+  code?: string;
+  errorCode?: string;
+  message?: string;
+  [key: string]: unknown;
+}

@@ -13,16 +13,22 @@ import type {
   TransactionSimulationPolicyEvaluation,
   TransactionSimulationPolicyViolation,
   TransactionSimulationRemoteResult,
+  TransactionSimulationResponse,
   TransactionSimulationRequest,
   TransactionSimulationStatus,
 } from '@astroid/types';
+import { TransactionSimulationResponseSchema } from '@astroid/types';
 
 export type { TransactionSimulationRequest };
 
 import { encodeTransaction } from './builder.js';
 import type { DecodedTxPayload } from './decoder.js';
 import { decodeTransactionXDR } from './decoder.js';
-import { TransactionSimulationError, normalizeTransactionError } from './errors.js';
+import {
+  TransactionSimulationError,
+  formatSimulationError,
+  normalizeTransactionError,
+} from './errors.js';
 import { estimateFee } from './fee-estimation.js';
 import type { TransactionValidationCode } from './validator.js';
 import { validateTransactionEnvelope } from './validator.js';
@@ -489,6 +495,31 @@ function parseSimulationResponse(
   return parsed;
 }
 
+/**
+ * Validate an untrusted simulation payload against the shared response schema.
+ *
+ * @param response The raw payload returned by `/transactions/simulate`.
+ * @returns The validated response, retaining any backend-specific fields.
+ * @throws {TransactionSimulationError} When the payload is malformed.
+ */
+export function validateSimulationResponse(response: unknown): TransactionSimulationResponse {
+  if (!isRecord(response)) {
+    throw new TransactionSimulationError(
+      'Simulation endpoint returned a non-object response body.',
+      { code: 'MALFORMED_RESPONSE', status: 502 },
+    );
+  }
+  const parsed = TransactionSimulationResponseSchema.safeParse(response);
+  if (!parsed.success) {
+    throw new TransactionSimulationError('Simulation endpoint returned a malformed response.', {
+      code: 'MALFORMED_RESPONSE',
+      status: 502,
+      details: { issues: parsed.error.issues },
+    });
+  }
+  return parsed.data;
+}
+
 /** Coerce a raw status value onto the {@link TransactionSimulationStatus} union. */
 function parseSimulationStatus(value: unknown): TransactionSimulationStatus | undefined {
   if (typeof value !== 'string') return undefined;
@@ -820,7 +851,8 @@ export async function simulateTransaction(
   if (options.client && !options.skipRemote) {
     try {
       const response = await options.client.post<unknown>('/transactions/simulate', request);
-      const raw = isRecord(response.data);
+      const validatedResponse = validateSimulationResponse(response.data);
+      const raw = isRecord(validatedResponse);
       if (!raw) {
         // A non-object payload from the API is a malformed response, not a
         // viable simulation: surface it instead of crashing or fabricating.
@@ -871,13 +903,12 @@ export async function simulateTransaction(
           remote.errorMessage = firstString(
             policyEvaluation.explanation,
             policyEvaluation.violations[0]?.message,
-            remote.failureReasons?.[0],
-            firstString(raw.message, firstRecordString(raw.error, 'message')),
+            formatSimulationError(raw),
           ) ?? 'Transaction rejected by the Astroid policy engine.';
         } else if (parsed.status === 'failed') {
           remote.errorCode = 'SIMULATION_FAILED';
           remote.errorMessage =
-            parsed.diagnostics?.detail ??
+            (parsed.diagnostics?.detail ?? formatSimulationError(raw)) ||
             (parsed.diagnostics?.stellarCode !== undefined
               ? `Transaction failed with result code "${parsed.diagnostics.stellarCode}".`
               : 'Remote simulation reported a failed outcome.');
@@ -891,7 +922,7 @@ export async function simulateTransaction(
             parseSimulationErrorCode(raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code')) ??
             'SIMULATION_FAILED';
           remote.errorMessage =
-            firstString(raw.message, firstRecordString(raw.error, 'message')) ??
+            formatSimulationError(raw) ||
             'Remote simulation reported a failed outcome.';
         }
         // A reported minimum fee above the current bid must not be silently
@@ -924,7 +955,7 @@ export async function simulateTransaction(
       remote = {
         performed: true,
         success: false,
-        errorCode: isPolicyViolation ? 'POLICY_VIOLATION' : 'SIMULATION_FAILED',
+        errorCode: isPolicyViolation ? 'POLICY_VIOLATION' : (code ?? 'SIMULATION_FAILED'),
         errorMessage: message,
       };
       if (isPolicyViolation && details) {

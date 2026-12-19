@@ -24,6 +24,7 @@ import { z } from 'zod';
 
 import type { AgentInitialBudget, AgentMetadata, CreateAgentDto, UpdateAgentDto } from './agent.js';
 import { POLICY_REASON_CODE_VALUES } from './policy.js';
+import type { TransactionSimulationResponse } from './transaction-simulation.js';
 
 /* -------------------------------------------------------------------------- */
 /* Enum schemas                                                                */
@@ -101,6 +102,42 @@ export const TransactionStatusSchema = z.enum([
   'CANCELLED',
   'FAILED',
 ]);
+
+/** Runtime validator for supported transaction simulation API responses. */
+export const TransactionSimulationResponseSchema: z.ZodType<TransactionSimulationResponse> = z
+  .object({
+    ok: z.boolean().optional(),
+    success: z.boolean().optional(),
+    status: z.enum(['success', 'failed', 'fee_bump_required', 'policy_violation']).optional(),
+    feeCharged: z.union([z.string(), z.number()]).optional(),
+    estimatedFee: z.union([z.string(), z.number()]).optional(),
+    fee: z.union([z.string(), z.number()]).optional(),
+    minResourceFee: z.union([z.string(), z.number()]).optional(),
+    resultXdr: z.string().optional(),
+    diagnostics: z.unknown().optional(),
+    resourceUsage: z.unknown().optional(),
+    resources: z.unknown().optional(),
+    policyCompliance: z.unknown().optional(),
+    policyEvaluation: z.unknown().optional(),
+    violations: z.unknown().optional(),
+    error: z.unknown().optional(),
+    code: z.string().optional(),
+    errorCode: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .passthrough()
+  .refine(
+    (response) =>
+      response.ok !== undefined ||
+      response.success !== undefined ||
+      response.status !== undefined ||
+      response.message !== undefined ||
+      response.error !== undefined ||
+      response.diagnostics !== undefined ||
+      response.policyEvaluation !== undefined ||
+      response.policyCompliance !== undefined,
+    { message: 'Expected a transaction simulation response payload' },
+  );
 
 export const RiskBandSchema = z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
 

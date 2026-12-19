@@ -9,12 +9,20 @@ export * from './decoder.js';
 export {
   simulateTransaction,
   simulateTransactionFee,
+  validateSimulationResponse,
   type SimulationOptions,
   type SimulationRequest,
   type SimulationResult,
   type TransactionSimulationResult,
   type TransactionSimulationRequest,
 } from './simulation.js';
+export {
+  AstroidTransactionError,
+  TransactionSimulationError,
+  TransactionSubmissionError,
+  formatSimulationError,
+  normalizeTransactionError,
+} from './errors.js';
 export {
   simulateTransaction as simulateTransactionReport,
   type TransactionEnvelopeSource,
