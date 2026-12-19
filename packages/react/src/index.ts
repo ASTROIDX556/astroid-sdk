@@ -6,7 +6,7 @@ export {
   invalidateBudgetMutations,
   type UpdateBudgetMutationVariables,
   type AllocateBudgetVariables,
-  type CreateBudgetThresholdMutationVariables,
+  type UpdateBudgetThresholdMutationVariables,
 } from './hooks/use-budget-mutations.js';
 export {
   useAstroid,
@@ -115,6 +115,7 @@ export {
 export {
   useBudgetAlerts,
   useBudgetAlertSubscriptions,
+  useBudgetThresholds,
   budgetAlertKeys,
   type UseBudgetAlertsOptions,
 } from './hooks/useBudgetAlerts.js';

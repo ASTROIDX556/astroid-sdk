@@ -14,6 +14,9 @@ export {
   type SimulationResult,
   type TransactionSimulationResult,
   type TransactionSimulationRequest,
+  type SimulationGasEstimate,
+  type SimulationAssetReference,
+  type SimulationAssetPathBreakdown,
 } from './simulation.js';
 export {
   simulateTransaction as simulateTransactionReport,

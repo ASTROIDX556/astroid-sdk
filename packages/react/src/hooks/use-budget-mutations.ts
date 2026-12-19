@@ -14,7 +14,7 @@ import type {
   BudgetAdjustmentRequest,
   BudgetAdjustmentResponse,
   BudgetAlert,
-  CreateBudgetAlertInput,
+  UpdateBudgetAlertInput,
   UpdateBudgetInput,
 } from '@astroid/types';
 
@@ -32,9 +32,10 @@ export interface AllocateBudgetVariables {
 }
 
 /** Variables accepted by {@link useUpdateBudgetThreshold}. */
-export interface CreateBudgetThresholdMutationVariables {
+export interface UpdateBudgetThresholdMutationVariables {
   budgetId: string;
-  input: CreateBudgetAlertInput;
+  alertId: string;
+  input: UpdateBudgetAlertInput;
 }
 
 /** Invalidate budget detail, utilization, list, alert and agent allocation caches. */
@@ -90,13 +91,13 @@ export function useAllocateBudget(
 
 /** Create a budget threshold alert mutation. */
 export function useUpdateBudgetThreshold(
-  options?: Omit<UseMutationOptions<BudgetAlert, Error, CreateBudgetThresholdMutationVariables>, 'mutationFn'>,
-): UseMutationResult<BudgetAlert, Error, CreateBudgetThresholdMutationVariables> {
+  options?: Omit<UseMutationOptions<BudgetAlert, Error, UpdateBudgetThresholdMutationVariables>, 'mutationFn'>,
+): UseMutationResult<BudgetAlert, Error, UpdateBudgetThresholdMutationVariables> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
   return useMutation({
     ...options,
-    mutationFn: ({ budgetId, input }) => astroid.budgets.createAlert(budgetId, input),
+    mutationFn: ({ budgetId, alertId, input }) => astroid.budgets.updateAlert(budgetId, alertId, input),
     onSuccess: async (data, variables, context) => {
       await invalidateBudgetMutations(queryClient, variables.budgetId);
       if (options?.onSuccess) await options.onSuccess(data, variables, context);

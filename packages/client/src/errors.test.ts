@@ -14,7 +14,12 @@ import {
   ServerError,
   AstroidError,
 } from '@astroid/errors';
-import { StellarHorizonError, parseErrorResponse, parseErrorBody } from './errors.js';
+import {
+  StellarHorizonError,
+  parseErrorResponse,
+  parseErrorBody,
+  type ApiErrorEnvelope,
+} from './errors.js';
 
 /* -------------------------------------------------------------------------- */
 /* Test helpers                                                                */
@@ -42,11 +47,11 @@ describe('parseErrorResponse', () => {
   /* ---- Standard API error envelope ---- */
 
   it('parses a standard { error: { code, message } } envelope', async () => {
-    const response = makeResponse(
-      { error: { code: 'NOT_FOUND', message: 'Wallet not found' } },
-      404,
-      { 'x-request-id': 'req_abc' },
-    );
+    const body = {
+      error: { code: 'NOT_FOUND', message: 'Wallet not found' },
+      requestId: 'req_abc',
+    } satisfies ApiErrorEnvelope;
+    const response = makeResponse(body, 404, { 'x-request-id': 'req_abc' });
 
     const { error, parsed } = await parseErrorResponse(response);
 
