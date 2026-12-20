@@ -22,6 +22,7 @@ export {
   NotFoundError,
   ConflictError,
   PolicyViolationError,
+  AgentPolicyError,
   InsufficientFundsError,
   BudgetExceededError,
   ApprovalRequiredError,
