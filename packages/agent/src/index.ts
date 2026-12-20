@@ -15,6 +15,9 @@
 export {
   AgentResource,
   AgentsResource,
+  createAgent,
+  getAgent,
+  listAgents,
   DEFAULT_BATCH_STATUS_CONCURRENCY,
   partitionAgentStatuses,
   type AgentListParams,
@@ -25,6 +28,11 @@ export {
   type PartitionedAgentStatuses,
 } from './agent.js';
 export { AstroidValidationError } from './errors.js';
+export {
+  sanitizeAgentId,
+  sanitizeCreateAgentParams,
+  sanitizeListAgentsParams,
+} from './sanitize.js';
 export {
   // CreateAgentDto guards
   validateCreateAgentParams,
