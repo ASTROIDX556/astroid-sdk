@@ -19,6 +19,8 @@ export {
   useWalletMutation,
   useAgents,
   useAgent,
+  type UseAgentsOptions,
+  type UseAgentOptions,
   useCreateAgent,
   useUpdateAgent,
   useUpdateAgentStatus,
