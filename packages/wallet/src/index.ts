@@ -10,6 +10,8 @@
  */
 
 import { Resource, type RequestOptionsExtras } from '@astroid/core';
+import { ValidationError } from '@astroid/errors';
+import { z } from 'zod';
 import type {
   AssetBalance,
   CreateWalletInput,
@@ -30,6 +32,45 @@ import type {
 
 import { fetchWalletBalancesBatch, type BatchWalletBalancesOptions } from './batch.js';
 import { formatAssetAmount, type AssetAmountFormatOptions } from './balance-utils.js';
+import {
+  CreateWalletDelegationSchema,
+  RevokeWalletDelegationSchema,
+  WalletDelegationSchema,
+  WalletDelegationStatusQuerySchema,
+  WalletDelegationStatusResponseSchema,
+} from './schemas.js';
+import type {
+  CreateWalletDelegationInput,
+  RevokeWalletDelegationInput,
+  WalletDelegation,
+  WalletDelegationStatusQuery,
+  WalletDelegationStatusResponse,
+} from './types.js';
+
+function parseDelegationPayload<T>(schema: z.ZodType<T>, input: unknown, label: string): T {
+  const result = schema.safeParse(input);
+  if (!result.success) {
+    const issues = result.error.issues.map((issue) => {
+      const path = issue.path.length > 0 ? issue.path.join('.') : 'payload';
+      return `${path}: ${issue.message}`;
+    });
+    throw new ValidationError(`Invalid ${label}: ${issues.join('; ')}`, {
+      code: 'INVALID_WALLET_DELEGATION',
+      details: { issues: result.error.issues },
+    });
+  }
+  return result.data;
+}
+
+function validateResourceId(value: string, field: string): string {
+  const result = z.string().trim().min(1, `${field} is required`).safeParse(value);
+  if (!result.success) {
+    throw new ValidationError(`Invalid ${field}: ${result.error.issues[0]?.message ?? 'required'}`, {
+      code: 'INVALID_WALLET_DELEGATION',
+    });
+  }
+  return result.data;
+}
 
 export {
   fetchWalletBalancesBatch,
@@ -568,7 +609,104 @@ export class WalletResource extends Resource {
     );
     return res.data;
   }
+
+  /**
+   * Grant a delegate scoped access to this wallet.
+   *
+   * @param walletId Wallet identifier.
+   * @param input Delegate identity, scopes, and optional expiry.
+   * @param options Optional request options extras.
+   * @returns The created delegation.
+   * @throws {ValidationError} When the wallet ID or request payload is invalid.
+   */
+  async createDelegation(
+    walletId: string,
+    input: CreateWalletDelegationInput,
+    options?: RequestOptionsExtras,
+  ): Promise<WalletDelegation> {
+    const id = validateResourceId(walletId, 'walletId');
+    const payload = parseDelegationPayload(CreateWalletDelegationSchema, input, 'delegation payload');
+    const res = await this.client.post<WalletDelegation>(
+      `/wallets/${encodeURIComponent(id)}/delegations`,
+      payload,
+      options,
+    );
+    return parseDelegationPayload(WalletDelegationSchema, res.data, 'delegation response');
+  }
+
+  /**
+   * Revoke a delegation from this wallet.
+   *
+   * @param walletId Wallet identifier.
+   * @param input Delegation identifier and optional audit reason.
+   * @param options Optional request options extras.
+   * @returns The updated delegation.
+   * @throws {ValidationError} When an identifier or request payload is invalid.
+   */
+  async revokeDelegation(
+    walletId: string,
+    input: RevokeWalletDelegationInput,
+    options?: RequestOptionsExtras,
+  ): Promise<WalletDelegation> {
+    const id = validateResourceId(walletId, 'walletId');
+    const payload = parseDelegationPayload(RevokeWalletDelegationSchema, input, 'revocation payload');
+    const res = await this.client.post<WalletDelegation>(
+      `/wallets/${encodeURIComponent(id)}/delegations/${encodeURIComponent(payload.delegationId)}/revoke`,
+      { ...(payload.reason !== undefined ? { reason: payload.reason } : {}) },
+      options,
+    );
+    return parseDelegationPayload(WalletDelegationSchema, res.data, 'delegation response');
+  }
+
+  /**
+   * Read the current status of a wallet delegation.
+   *
+   * @param walletId Wallet identifier.
+   * @param query Delegation identifier to check.
+   * @param options Optional request options extras.
+   * @returns The delegation status and lifecycle timestamps.
+   * @throws {ValidationError} When an identifier or query is invalid.
+   */
+  async getDelegationStatus(
+    walletId: string,
+    query: WalletDelegationStatusQuery,
+    options?: RequestOptionsExtras,
+  ): Promise<WalletDelegationStatusResponse> {
+    const id = validateResourceId(walletId, 'walletId');
+    const payload = parseDelegationPayload(
+      WalletDelegationStatusQuerySchema,
+      query,
+      'delegation status query',
+    );
+    const response = await this.getData<WalletDelegationStatusResponse>(
+      `/wallets/${encodeURIComponent(id)}/delegations/${encodeURIComponent(payload.delegationId)}`,
+      undefined,
+      options,
+    );
+    return parseDelegationPayload(
+      WalletDelegationStatusResponseSchema,
+      response,
+      'delegation status response',
+    );
+  }
 }
+
+export {
+  CreateWalletDelegationSchema,
+  RevokeWalletDelegationSchema,
+  WalletDelegationSchema,
+  WalletDelegationStatusQuerySchema,
+  WalletDelegationStatusResponseSchema,
+  WalletDelegationStatusSchema,
+} from './schemas.js';
+export type {
+  CreateWalletDelegationInput,
+  RevokeWalletDelegationInput,
+  WalletDelegation,
+  WalletDelegationStatus,
+  WalletDelegationStatusQuery,
+  WalletDelegationStatusResponse,
+} from './types.js';
 
 export * from './balance.js';
 export * from './multisig.js';

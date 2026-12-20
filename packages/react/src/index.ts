@@ -1,5 +1,14 @@
 export { AstroidProvider, type AstroidProviderProps } from './provider.js';
 export {
+  useUpdateBudget as useBudgetMutation,
+  useAllocateBudget,
+  useUpdateBudgetThreshold,
+  invalidateBudgetMutations,
+  type UpdateBudgetMutationVariables,
+  type AllocateBudgetVariables,
+  type UpdateBudgetThresholdMutationVariables,
+} from './hooks/use-budget-mutations.js';
+export {
   useAstroid,
   useAstroidClient,
   queryKeys,
@@ -106,6 +115,7 @@ export {
 export {
   useBudgetAlerts,
   useBudgetAlertSubscriptions,
+  useBudgetThresholds,
   budgetAlertKeys,
   type UseBudgetAlertsOptions,
 } from './hooks/useBudgetAlerts.js';
