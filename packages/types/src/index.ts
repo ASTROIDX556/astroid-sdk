@@ -49,6 +49,7 @@ export * from './transaction-simulation.js';
 export * from './transaction.js';
 export * from './fee-optimization.js';
 export * from './schemas.js';
+export * from './guards.js';
 
 // Agent resource DTOs and helpers. `AgentEntity`/`Agent`, `AgentStatus` and
 // `AgentRole` originate in `./entities.js` and `./enums.js`, so re-export only
