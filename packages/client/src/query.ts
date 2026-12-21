@@ -135,5 +135,6 @@ export function serializeQuery(
     appendParam(searchParams, key, value, arrayFormat);
   }
 
-  return searchParams.toString();
+  const serialized = searchParams.toString();
+  return serialized ? `?${serialized}` : '';
 }
