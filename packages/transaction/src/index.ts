@@ -1,4 +1,5 @@
 export * from './builder.js';
+export * from './errors.js';
 export * from './asset-builder.js';
 export * from './multi-operation.js';
 export * from './feeBump.js';

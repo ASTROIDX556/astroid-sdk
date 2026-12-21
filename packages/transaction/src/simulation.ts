@@ -22,7 +22,11 @@ export type { TransactionSimulationRequest };
 import { encodeTransaction } from './builder.js';
 import type { DecodedTxPayload } from './decoder.js';
 import { decodeTransactionXDR } from './decoder.js';
-import { TransactionSimulationError, normalizeTransactionError } from './errors.js';
+import {
+  TransactionSimulationError,
+  normalizeTransactionError,
+  parseSimulationError,
+} from './errors.js';
 import { estimateFee } from './fee-estimation.js';
 import type { TransactionValidationCode } from './validator.js';
 import { validateTransactionEnvelope } from './validator.js';
@@ -1044,24 +1048,36 @@ export async function simulateTransaction(
             firstString(raw.message, firstRecordString(raw.error, 'message')),
           ) ?? 'Transaction rejected by the Astroid policy engine.';
         } else if (parsed.status === 'failed') {
-          remote.errorCode = 'SIMULATION_FAILED';
-          remote.errorMessage =
-            parsed.diagnostics?.detail ??
-            (parsed.diagnostics?.stellarCode !== undefined
-              ? `Transaction failed with result code "${parsed.diagnostics.stellarCode}".`
-              : 'Remote simulation reported a failed outcome.');
+          const errorCode =
+            parseSimulationErrorCode(
+              raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code'),
+            ) ?? 'SIMULATION_FAILED';
+          const error = parseSimulationError(raw, {
+            code: errorCode,
+            fallbackMessage: 'Remote simulation reported a failed outcome.',
+            transactionXdr: xdr,
+            status: 400,
+          });
+          remote.errorCode = error.code;
+          remote.errorMessage = error.message;
         } else if (parsed.status === 'fee_bump_required') {
           remote.errorCode = 'FEE_BUMP_REQUIRED';
           remote.errorMessage =
             parsed.feeBumpSuggestion?.reason ??
             'The simulation indicates a higher fee (fee bump) is required.';
         } else if (raw.success === false) {
-          remote.errorCode =
-            parseSimulationErrorCode(raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code')) ??
-            'SIMULATION_FAILED';
-          remote.errorMessage =
-            firstString(raw.message, firstRecordString(raw.error, 'message')) ??
-            'Remote simulation reported a failed outcome.';
+          const errorCode =
+            parseSimulationErrorCode(
+              raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code'),
+            ) ?? 'SIMULATION_FAILED';
+          const error = parseSimulationError(raw, {
+            code: errorCode,
+            fallbackMessage: 'Remote simulation reported a failed outcome.',
+            transactionXdr: xdr,
+            status: 400,
+          });
+          remote.errorCode = error.code;
+          remote.errorMessage = error.message;
         }
         // A reported minimum fee above the current bid must not be silently
         // swallowed either, even when the backend kept `success: true`: at the
@@ -1155,13 +1171,11 @@ export async function simulateTransaction(
       result.errorMessage = remote.errorMessage;
       if (result.errorCode !== undefined && result.errorMessage !== undefined) {
         result.failureReasons = withLeadingReason(remote.failureReasons, result.errorMessage);
-        result.error = new TransactionSimulationError(result.errorMessage, {
+        result.error = parseSimulationError(remote.data ?? {}, {
           code: result.errorCode,
+          fallbackMessage: result.errorMessage,
           status: 400,
           transactionXdr: xdr,
-          stellarCode: remote.diagnostics?.stellarCode,
-          operationCode: remote.diagnostics?.operationCode,
-          operationResultCodes: remote.diagnostics?.operationResultCodes,
           details: {
             policyEvaluation: remote.policyEvaluation,
             violations: remote.policyEvaluation?.violations,
