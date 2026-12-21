@@ -24,7 +24,12 @@ export {
   type UseAgentsOptions,
   type UseAgentOptions,
 } from './hooks/useAgentQueries.js';
-export { useAgentMutations, type UseAgentMutationsResult } from './hooks/useAgentMutations.js';
+export {
+  useAgentMutations,
+  useCreateAgentMutation,
+  useUpdateAgentMutation,
+  type UseAgentMutationsResult,
+} from './hooks/useAgentMutations.js';
 export {
   snapshotAgentCache,
   rollbackAgentCache,

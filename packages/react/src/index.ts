@@ -26,6 +26,8 @@ export {
   useArchiveAgent,
   useDeleteAgent,
   useAgentMutations,
+  useCreateAgentMutation,
+  useUpdateAgentMutation,
   type UseAgentMutationsResult,
   useSimulatePolicy,
   type WalletMutationVariables,
@@ -130,6 +132,8 @@ export {
   useBudgetThresholds,
   budgetAlertKeys,
   type UseBudgetAlertsOptions,
+  type UseBudgetAlertsResult,
+  type BudgetAlertThresholdStatus,
 } from './hooks/useBudgetAlerts.js';
 export {
   usePolicies,

@@ -22,6 +22,12 @@ export {
   type RawHttpResponse,
 } from './factory.js';
 import { extractApiError, mapStatusToError } from './mapper.js';
+import {
+  errorClassForStellarCode,
+  isStellarResultCode,
+  parseStellarErrorBody,
+  StellarNetworkError,
+} from './stellar.js';
 
 export {
   isAstroidError,
@@ -161,13 +167,15 @@ export function errorClassForCode(code: string): typeof AstroidError {
     case ApiErrorCode.SERVICE_UNAVAILABLE:
       return InternalServerError;
     default:
-      // Also support direct Horizon codes that may leak as API codes
-      if (
-        code === 'op_underfunded' ||
-        code === 'op_low_reserve' ||
-        code === 'tx_insufficient_balance'
-      ) {
+      // Also support direct Horizon codes that may leak as API codes.
+      if (code === 'op_underfunded' || code === 'op_low_reserve' || code === 'tx_insufficient_balance') {
         return InsufficientFundsError;
+      }
+      if (isStellarResultCode(code)) {
+        const stellarClass = errorClassForStellarCode(code);
+        // Unknown Stellar codes keep the base-class behavior for this
+        // code-only lookup; mapStellarError still returns StellarNetworkError.
+        return stellarClass === StellarNetworkError ? AstroidError : stellarClass;
       }
       return AstroidError;
   }
@@ -214,6 +222,21 @@ export function fromApiError(
   context: NormalizeErrorContext = {},
 ): AstroidError {
   const details = { ...(apiError.details ?? {}), ...(context.details ?? {}) };
+
+  // A Stellar result code may arrive as the envelope code, inside nested
+  // details, or as a base64 result XDR. Prefer the typed Stellar error when
+  // the payload carries one so callers can branch on the domain class.
+  const stellarError = parseStellarErrorBody(
+    { error: { ...apiError, details } },
+    {
+      status: context.status,
+      requestId: context.requestId,
+      details,
+      cause: context.cause,
+    },
+  );
+  if (stellarError) return stellarError;
+
   const MappedErrorClass = refineAgentPolicyClass(errorClassForCode(apiError.code), details);
   const ErrorClass = MappedErrorClass === AstroidError ? ApiError : MappedErrorClass;
   return new ErrorClass(apiError.message, {
@@ -387,6 +410,7 @@ export const AstroidNetworkError = NetworkError;
 /* -------------------------------------------------------------------------- */
 
 export {
+  StellarTransactionError,
   InsufficientBalanceError,
   TrustlineMissingError,
   StellarAuthError,
@@ -397,11 +421,16 @@ export {
   STELLAR_OPERATION_CODE_MAP,
   STELLAR_TRANSACTION_CODE_MAP,
   STELLAR_CODE_STATUS_MAP,
+  STELLAR_XDR_RESULT_CODE_MAP,
   extractStellarResultCodes,
+  decodeStellarResultXdr,
+  isStellarResultCode,
   errorClassForStellarCode,
   mapStellarError,
+  parseStellarErrorBody,
   stellarCodeToApiError,
   isStellarError,
   type StellarResultCodes,
   type StellarMappingContext,
+  type StellarTransactionErrorOptions,
 } from './stellar.js';

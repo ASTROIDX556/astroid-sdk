@@ -49,6 +49,8 @@ export interface RetryShorthandOptions {
   baseDelay?: number;
   /** Alias for `minTimeout`. */
   baseDelayMs?: number;
+  /** Alias for `minTimeout`. */
+  initialDelayMs?: number;
   /** Maximum backoff delay in ms. */
   maxTimeout?: number;
   /** Alias for `maxTimeout`. */
@@ -95,7 +97,11 @@ export function resolveRetryOptions(options: RetryShorthandOptions): RetryOption
   if (maxRetries !== undefined) retry.maxRetries = maxRetries;
 
   const baseDelayMs =
-    options.minTimeout ?? options.baseDelay ?? options.baseDelayMs ?? options.retryDelay;
+    options.minTimeout ??
+    options.baseDelay ??
+    options.baseDelayMs ??
+    options.initialDelayMs ??
+    options.retryDelay;
   if (baseDelayMs !== undefined) retry.baseDelayMs = baseDelayMs;
 
   const maxDelayMs = options.maxTimeout ?? options.maxDelay ?? options.maxDelayMs;

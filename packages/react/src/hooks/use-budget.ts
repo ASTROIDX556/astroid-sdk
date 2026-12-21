@@ -339,6 +339,25 @@ export function useBudgetExpenditureSummary(
   });
 }
 
+/**
+ * Budget creation and update mutation hooks.
+ *
+ * Re-exported here so `hooks/useBudget.ts` is the single import path for all
+ * budget hooks, alongside the query hooks below.
+ */
+export {
+  useCreateBudget,
+  type CreateBudgetVariables,
+  type CreateBudgetResponse,
+  type UseCreateBudgetOptions,
+  type UseCreateBudgetResult,
+} from './useCreateBudget.js';
+export {
+  useUpdateBudget,
+  useUpdateBudgetMutation,
+  type UpdateBudgetVariables,
+} from './useUpdateBudget.js';
+
 /** Options accepted by {@link useUpdateBudgetThreshold}. */
 export type UseUpdateBudgetThresholdOptions = Omit<
   UseMutationOptions<
