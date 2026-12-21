@@ -64,6 +64,49 @@ interface BackendFeeEstimate {
 }
 
 /**
+ * Compare a recommended fee against a caller-supplied policy limit.
+ *
+ * @param recommendedFee Recommended total fee bid in stroops.
+ * @param policyMaxFee Maximum fee allowed by the agent or transaction policy.
+ * @returns A structured warning result; `exceedsLimit` is never inferred without both values.
+ *
+ * @example
+ * ```ts
+ * checkFeePolicyLimit(1_500, 1_000);
+ * // { recommendedFee: 1500, policyMaxFee: 1000, exceedsLimit: true }
+ * ```
+ */
+export function checkFeePolicyLimit(
+  recommendedFee: number,
+  policyMaxFee: number,
+): {
+  recommendedFee: number;
+  policyMaxFee: number;
+  exceedsLimit: boolean;
+  warning?: string;
+} {
+  if (!Number.isFinite(recommendedFee) || recommendedFee < 0) {
+    throw new ValidationError('recommendedFee must be a finite non-negative number.', {
+      code: 'INVALID_FEE_POLICY_LIMIT',
+    });
+  }
+  if (!Number.isFinite(policyMaxFee) || policyMaxFee < 0) {
+    throw new ValidationError('policyMaxFee must be a finite non-negative number.', {
+      code: 'INVALID_FEE_POLICY_LIMIT',
+    });
+  }
+  const exceedsLimit = recommendedFee > policyMaxFee;
+  return {
+    recommendedFee,
+    policyMaxFee,
+    exceedsLimit,
+    ...(exceedsLimit
+      ? { warning: `Recommended fee ${recommendedFee} stroops exceeds policy limit ${policyMaxFee} stroops.` }
+      : {}),
+  };
+}
+
+/**
  * Query the Astroid API for a transaction fee recommendation.
  *
  * Supply either a transaction/XDR envelope or an `operationCount`. The result

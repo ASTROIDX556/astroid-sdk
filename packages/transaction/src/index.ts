@@ -38,6 +38,7 @@ export * from './boundaries.js';
 export * from './fee-estimation.js';
 export * from './fees.js';
 export * from './fee-optimizer.js';
+export { checkFeePolicyLimit } from './fees.js';
 export * from './format.js';
 export * from './validate.js';
 export * from './memo.js';
