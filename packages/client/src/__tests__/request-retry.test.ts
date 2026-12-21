@@ -79,6 +79,19 @@ describe('#272 — retry configuration options', () => {
     });
   });
 
+  it('supports a custom backoffStrategy', () => {
+    const strategy = vi.fn(({ attempt }: { attempt: number }) => attempt * 25);
+    const client = new Astroid({
+      ...BASE,
+      fetch: noFetch,
+      retries: 2,
+      maxTimeout: 100,
+      backoffStrategy: strategy,
+    });
+
+    expect(client.http.config.retry?.backoffStrategy).toBe(strategy);
+  });
+
   it('supports the `factor` alias for `backoffFactor` (#247)', () => {
     const client = new Astroid({
       ...BASE,
@@ -134,6 +147,38 @@ describe('#272 — retry configuration options', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('#272 — retry behaviour', () => {
+  it('uses a custom backoff strategy for transient retries', async () => {
+    const strategy = vi.fn(({ attempt }: { attempt: number }) => attempt * 5);
+    const fetchMock = fetchQueue(errorResponse(503), okResponse({ id: 'custom' }));
+    const client = new Astroid({
+      ...BASE,
+      fetch: fetchMock,
+      retries: 1,
+      maxTimeout: 100,
+      backoffStrategy: strategy,
+    });
+
+    await expect(client.wallets.get('custom')).resolves.toMatchObject({ id: 'custom' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(strategy).toHaveBeenCalledWith(expect.objectContaining({ attempt: 1 }));
+  });
+
+  it('respects custom backoff strategy during retry exhaustion', async () => {
+    const strategy = vi.fn(() => 1);
+    const fetchMock = vi.fn(async () => errorResponse(503));
+    const client = new Astroid({
+      ...BASE,
+      fetch: fetchMock,
+      retries: 2,
+      maxTimeout: 100,
+      backoffStrategy: strategy,
+    });
+
+    await expect(client.wallets.get('hard')).rejects.toBeInstanceOf(ServerError);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(strategy).toHaveBeenCalledTimes(2);
+  });
+
   it('succeeds after a transient 503', async () => {
     const fetchMock = fetchQueue(errorResponse(503), okResponse({ id: 'w1' }));
     const client = new Astroid({ ...BASE, fetch: fetchMock, minTimeout: 5, maxTimeout: 20 });
@@ -143,7 +188,7 @@ describe('#272 — retry behaviour', () => {
   });
 
   it('retries the default transient statuses (429, 500, 502, 503, 504)', async () => {
-    for (const status of [429, 500, 502, 503, 504]) {
+    for (const status of [408, 429, 500, 502, 503, 504]) {
       const fetchMock = fetchQueue(errorResponse(status), okResponse({ id: 'w' }));
       const client = new Astroid({ ...BASE, fetch: fetchMock, minTimeout: 1, maxTimeout: 5 });
 

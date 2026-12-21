@@ -29,7 +29,7 @@
 
 // Keep transport options typed once for both validation and request helpers.
 import type { RequestOptionsExtras } from '@astroid/core';
-import { ValidationError } from '@astroid/errors';
+import { AstroidError, fromStatus, toNetworkError, ValidationError } from '@astroid/errors';
 import {
   PolicyType,
   type PolicyBudgetImpact,
@@ -577,6 +577,15 @@ export async function simulatePolicyEvaluation(
   const payload = validatePolicySimulationInput(input);
   const id = requirePolicyId(policyId);
 
-  const res = await client.post<unknown>(path, payload, options);
+  let res: { data: unknown };
+  try {
+    res = await client.post<unknown>(path, payload, options);
+  } catch (error) {
+    if (error instanceof AstroidError) throw error;
+    if (error instanceof Error && 'status' in error && typeof error.status === 'number') {
+      throw fromStatus(error.status, error.message, { cause: error });
+    }
+    throw toNetworkError(error, 'Policy simulation request failed');
+  }
   return toPolicySimulationEvaluation(id, res.data);
 }

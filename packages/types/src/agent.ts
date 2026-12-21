@@ -21,6 +21,22 @@ import type { PaginationParams } from './common.js';
 
 export { AgentRole, AgentStatus } from './enums.js';
 export type { Agent } from './entities.js';
+export {
+  AgentSchema,
+  CreateAgentDtoSchema,
+  UpdateAgentDtoSchema,
+  ListAgentsParamsSchema,
+  CreateAgentDtoSchema as CreateAgentSchema,
+  UpdateAgentDtoSchema as UpdateAgentSchema,
+  ListAgentsParamsSchema as ListAgentsSchema,
+} from './schemas.js';
+
+/** Inferred input type for {@link CreateAgentSchema}. */
+export type CreateAgentInput = CreateAgentDto;
+/** Inferred input type for {@link UpdateAgentSchema}. */
+export type UpdateAgentInput = UpdateAgentDto;
+/** Inferred query type for {@link ListAgentsSchema}. */
+export type ListAgentsQuery = ListAgentsParams;
 
 /* -------------------------------------------------------------------------- */
 /* Entity                                                                      */

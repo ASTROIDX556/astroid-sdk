@@ -5,13 +5,28 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { queryKeys, useAstroidClient } from '../hooks.js';
+import { queryKeys } from '../query-keys.js';
+import { useAstroidClient } from '../hooks.js';
 import type {
   CreateTransactionInput,
   Paginated,
   Transaction,
   TransactionListParams,
 } from '@astroid/types';
+import {
+  invalidateKeys,
+  resolveInvalidationKeys,
+  type MutationInvalidationOptions,
+} from './invalidation.js';
+
+/** Optional callbacks and invalidation controls for {@link useCreateTransaction}. */
+export interface TransactionMutationOptions
+  extends MutationInvalidationOptions<Transaction, CreateTransactionInput> {
+  /** Called after invalidation finishes on a successful mutation. */
+  onSuccess?: (data: Transaction, variables: CreateTransactionInput) => void | Promise<void>;
+  /** Called when the mutation fails. */
+  onError?: (error: Error, variables: CreateTransactionInput) => void | Promise<void>;
+}
 
 /**
  * Fetch a paginated transaction history.
@@ -43,17 +58,25 @@ export function useTransaction(id: string | undefined): UseQueryResult<Transacti
 /**
  * Create a transaction envelope. Invalidates the transaction domain on success.
  */
-export function useCreateTransaction(): UseMutationResult<
-  Transaction,
-  Error,
-  CreateTransactionInput
-> {
+export function useCreateTransaction(
+  options?: TransactionMutationOptions,
+): UseMutationResult<Transaction, Error, CreateTransactionInput> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateTransactionInput) => astroid.transactions.create(input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.transactions.all });
+    onSuccess: async (data, variables) => {
+      if (options?.invalidateOnSuccess !== false) {
+        await invalidateKeys(queryClient, [queryKeys.transactions.all]);
+      }
+      await invalidateKeys(
+        queryClient,
+        resolveInvalidationKeys(options?.invalidateQueries, data, variables),
+      );
+      await options?.onSuccess?.(data, variables);
+    },
+    onError: async (error, variables) => {
+      await options?.onError?.(error, variables);
     },
   });
 }
