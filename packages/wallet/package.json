@@ -26,7 +26,8 @@
     "@astroid/core": "workspace:*",
     "@astroid/types": "workspace:*",
     "@astroid/errors": "workspace:*",
-    "@stellar/stellar-base": "^15.0.0"
+    "@stellar/stellar-base": "^15.0.0",
+    "zod": "^4.5.4"
   },
   "devDependencies": {
     "tsup": "8.3.5",

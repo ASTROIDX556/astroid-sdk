@@ -246,11 +246,17 @@ export class HttpClient {
           if (retry && prepared.retryable && attempt < maxAttempts) {
             lastError = typed;
             const customDelay = retry.backoffStrategy
-              ? retry.backoffStrategy({ attempt, baseDelayMs: retry.baseDelayMs, maxDelayMs: retry.maxDelayMs, error: typed })
+              ? retry.backoffStrategy({
+                  attempt,
+                  baseDelayMs: retry.baseDelayMs,
+                  maxDelayMs: retry.maxDelayMs,
+                  error: typed,
+                })
               : undefined;
-            const delay = customDelay !== undefined && Number.isFinite(customDelay)
-              ? Math.min(Math.max(0, customDelay), retry.maxDelayMs)
-              : backoffDelay(attempt, retry);
+            const delay =
+              customDelay !== undefined && Number.isFinite(customDelay)
+                ? Math.min(Math.max(0, customDelay), retry.maxDelayMs)
+                : backoffDelay(attempt, retry);
             if (contextOptions?.onRetry) {
               contextOptions.onRetry(attempt, typed, delay, prepared);
             }
@@ -264,11 +270,17 @@ export class HttpClient {
         if (retry && prepared.retryable && attempt < maxAttempts) {
           lastError = networkError;
           const customDelay = retry.backoffStrategy
-            ? retry.backoffStrategy({ attempt, baseDelayMs: retry.baseDelayMs, maxDelayMs: retry.maxDelayMs, error: networkError })
+            ? retry.backoffStrategy({
+                attempt,
+                baseDelayMs: retry.baseDelayMs,
+                maxDelayMs: retry.maxDelayMs,
+                error: networkError,
+              })
             : undefined;
-          const delay = customDelay !== undefined && Number.isFinite(customDelay)
-            ? Math.min(Math.max(0, customDelay), retry.maxDelayMs)
-            : backoffDelay(attempt, retry);
+          const delay =
+            customDelay !== undefined && Number.isFinite(customDelay)
+              ? Math.min(Math.max(0, customDelay), retry.maxDelayMs)
+              : backoffDelay(attempt, retry);
           if (contextOptions?.onRetry) {
             contextOptions.onRetry(attempt, networkError, delay, prepared);
           }
@@ -447,14 +459,14 @@ export class HttpClient {
   ): number {
     if (!retry) return 0;
     if (retry.backoffStrategy) {
-      const customDelay = retry.backoffStrategy({
+      const strategyDelay = retry.backoffStrategy({
         attempt,
         baseDelayMs: retry.baseDelayMs,
         maxDelayMs: retry.maxDelayMs,
         status: raw.status,
       });
-      if (Number.isFinite(customDelay)) {
-        return Math.min(Math.max(0, customDelay), retry.maxDelayMs);
+      if (Number.isFinite(strategyDelay)) {
+        return Math.min(Math.max(0, strategyDelay), retry.maxDelayMs);
       }
     }
     const isRetryable =

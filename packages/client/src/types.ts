@@ -55,6 +55,8 @@ export interface RetryClientOptions extends RetryOptions {
   retries?: number;
   /** Alias for `baseDelayMs`. */
   minTimeout?: number;
+  /** Alias for `baseDelayMs`. */
+  initialDelayMs?: number;
   /** Alias for `maxDelayMs`. */
   maxTimeout?: number;
   /** Alias for `backoffFactor`. */

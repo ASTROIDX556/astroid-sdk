@@ -1,15 +1,36 @@
+export { queryKeys, invalidateQueries, type QueryDomain } from './query-keys.js';
 export { AstroidProvider, type AstroidProviderProps } from './provider.js';
+export {
+  useUpdateBudget as useBudgetMutation,
+  useAllocateBudget,
+  invalidateBudgetMutations,
+  type UpdateBudgetMutationVariables,
+  type AllocateBudgetVariables,
+  type UpdateBudgetThresholdMutationVariables,
+  type UpdateBudgetMutationOptions,
+  type AllocateBudgetMutationOptions,
+} from './hooks/use-budget-mutations.js';
+export {
+  resolveInvalidationKeys,
+  invalidateKeys,
+  runMutationInvalidation,
+  type InvalidationKeySource,
+  type MutationInvalidationOptions,
+} from './hooks/invalidation.js';
+export type { AgentMutationOptions } from './hooks/useAgents.js';
+export type { PolicyMutationOptions } from './hooks/use-policies.js';
+export type { TransactionMutationOptions } from './hooks/use-transactions.js';
 export {
   useAstroid,
   useAstroidClient,
-  queryKeys,
-  invalidateQueries,
   useWallets,
   useWallet,
   useTransfer,
   useWalletMutation,
   useAgents,
   useAgent,
+  type UseAgentsOptions,
+  type UseAgentOptions,
   useCreateAgent,
   useUpdateAgent,
   useUpdateAgentStatus,
@@ -17,6 +38,8 @@ export {
   useArchiveAgent,
   useDeleteAgent,
   useAgentMutations,
+  useCreateAgentMutation,
+  useUpdateAgentMutation,
   type UseAgentMutationsResult,
   useSimulatePolicy,
   type WalletMutationVariables,
@@ -85,16 +108,29 @@ export {
   useBudgets,
   useCreateBudget,
   useUpdateBudget,
+  useRevokeBudget,
+  useUpdateBudgetMutation,
   type UpdateBudgetVariables,
+  type UseUpdateBudgetOptions,
   type CreateBudgetVariables,
   type CreateBudgetResponse,
   type UseCreateBudgetOptions,
   type UseCreateBudgetResult,
 } from './hooks/use-budgets.js';
+/**
+ * Budget query and threshold mutation hooks.
+ *
+ * @example
+ * ```tsx
+ * const mutation = useUpdateBudgetThreshold();
+ * await mutation.mutateAsync({ budgetId, alertId, input: { thresholdPercent: 90 } });
+ * ```
+ */
 export {
   useBudget,
   useBudgetUtilization,
   useBudgetThreshold,
+  useUpdateBudgetThreshold,
   useBudgetExpenditureSummary,
   budgetExpenditureKeys,
   type BudgetThresholdResult,
@@ -102,12 +138,16 @@ export {
   type UseBudgetExpenditureSummaryOptions,
   type UseBudgetQueryOptions,
   type UseBudgetThresholdOptions,
+  type UseUpdateBudgetThresholdOptions,
 } from './hooks/use-budget.js';
 export {
   useBudgetAlerts,
   useBudgetAlertSubscriptions,
+  useBudgetThresholds,
   budgetAlertKeys,
   type UseBudgetAlertsOptions,
+  type UseBudgetAlertsResult,
+  type BudgetAlertThresholdStatus,
 } from './hooks/useBudgetAlerts.js';
 export {
   usePolicies,

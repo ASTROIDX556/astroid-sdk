@@ -32,6 +32,8 @@ describe('@astroid/react entry point exports', () => {
   it('exports budget threshold and subscription hooks as functions (issue #378)', () => {
     expect(typeof reactPackage.useBudgetExpenditureSummary).toBe('function');
     expect(typeof reactPackage.useBudgetAlertSubscriptions).toBe('function');
+    expect(typeof reactPackage.useBudgetThresholds).toBe('function');
+    expect(typeof reactPackage.useUpdateBudgetThreshold).toBe('function');
     expect(typeof reactPackage.budgetExpenditureKeys.summary).toBe('function');
   });
 });

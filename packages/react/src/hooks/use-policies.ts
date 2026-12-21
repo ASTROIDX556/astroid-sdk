@@ -5,9 +5,41 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { queryKeys, useAstroidClient } from '../hooks.js';
+import { queryKeys } from '../query-keys.js';
+import { useAstroidClient } from '../hooks.js';
 import type { Astroid, PolicyListParams } from '@astroid/client';
 import type { Paginated, Policy } from '@astroid/types';
+import {
+  resolveInvalidationKeys,
+  invalidateKeys,
+  type MutationInvalidationOptions,
+} from './invalidation.js';
+
+/** Optional callbacks and invalidation controls for policy mutation hooks. */
+export interface PolicyMutationOptions<TData, TVariables>
+  extends MutationInvalidationOptions<TData, TVariables> {
+  /** Called after invalidation finishes on a successful mutation. */
+  onSuccess?: (data: TData, variables: TVariables) => void | Promise<void>;
+  /** Called when the mutation fails. */
+  onError?: (error: Error, variables: TVariables) => void | Promise<void>;
+}
+
+async function finishPolicyMutation<TData, TVariables>(
+  queryClient: ReturnType<typeof useQueryClient>,
+  options: PolicyMutationOptions<TData, TVariables> | undefined,
+  data: TData,
+  variables: TVariables,
+  defaultKeys: readonly (readonly unknown[])[],
+): Promise<void> {
+  if (options?.invalidateOnSuccess !== false) {
+    await invalidateKeys(queryClient, defaultKeys);
+  }
+  await invalidateKeys(
+    queryClient,
+    resolveInvalidationKeys(options?.invalidateQueries, data, variables),
+  );
+  await options?.onSuccess?.(data, variables);
+}
 
 type CreatePolicyInput = Parameters<Astroid['policies']['create']>[0];
 type UpdatePolicyInput = Parameters<Astroid['policies']['update']>[1];
@@ -46,13 +78,18 @@ export interface UpdatePolicyVariables {
 /**
  * Create a policy. Invalidates the policy domain on success.
  */
-export function useCreatePolicy(): UseMutationResult<Policy, Error, CreatePolicyInput> {
+export function useCreatePolicy(
+  options?: PolicyMutationOptions<Policy, CreatePolicyInput>,
+): UseMutationResult<Policy, Error, CreatePolicyInput> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreatePolicyInput) => astroid.policies.create(input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.policies.all });
+    onSuccess: async (data, variables) => {
+      await finishPolicyMutation(queryClient, options, data, variables, [queryKeys.policies.all]);
+    },
+    onError: async (error, variables) => {
+      await options?.onError?.(error, variables);
     },
   });
 }
@@ -60,14 +97,21 @@ export function useCreatePolicy(): UseMutationResult<Policy, Error, CreatePolicy
 /**
  * Update a policy. Invalidates its detail query and the policy domain.
  */
-export function useUpdatePolicy(): UseMutationResult<Policy, Error, UpdatePolicyVariables> {
+export function useUpdatePolicy(
+  options?: PolicyMutationOptions<Policy, UpdatePolicyVariables>,
+): UseMutationResult<Policy, Error, UpdatePolicyVariables> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, params }: UpdatePolicyVariables) => astroid.policies.update(id, params),
-    onSuccess: (_data, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.policies.detail(id) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.policies.all });
+    onSuccess: async (data, variables) => {
+      await finishPolicyMutation(queryClient, options, data, variables, [
+        queryKeys.policies.detail(variables.id),
+        queryKeys.policies.all,
+      ]);
+    },
+    onError: async (error, variables) => {
+      await options?.onError?.(error, variables);
     },
   });
 }
@@ -75,14 +119,21 @@ export function useUpdatePolicy(): UseMutationResult<Policy, Error, UpdatePolicy
 /**
  * Delete a policy. Invalidates its detail query and the policy domain.
  */
-export function useDeletePolicy(): UseMutationResult<void, Error, string> {
+export function useDeletePolicy(
+  options?: PolicyMutationOptions<void, string>,
+): UseMutationResult<void, Error, string> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => astroid.policies.delete(id),
-    onSuccess: (_data, id) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.policies.detail(id) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.policies.all });
+    onSuccess: async (data, variables) => {
+      await finishPolicyMutation(queryClient, options, data, variables, [
+        queryKeys.policies.detail(variables),
+        queryKeys.policies.all,
+      ]);
+    },
+    onError: async (error, variables) => {
+      await options?.onError?.(error, variables);
     },
   });
 }

@@ -3,18 +3,39 @@ export * from './budget.js';
 export * from './helpers.js';
 export {
   BudgetAmountSchema,
-  BudgetPeriodDtoSchema,
+  BudgetAssetIdentifierSchema,
+  BudgetThresholdActionPolicySchema,
+  BudgetThresholdAssetCodeSchema,
+  BudgetThresholdConfigSchema,
+  BudgetThresholdLimitAmountSchema,
   BudgetThresholdPercentSchema,
+  BudgetThresholdSchema,
   CreateBudgetDtoSchema,
   UpdateBudgetDtoSchema,
+  CreateBudgetThresholdDtoSchema,
+  UpdateBudgetThresholdDtoSchema,
+  SetBudgetThresholdsDtoSchema,
+  BudgetUtilizationSchema,
   parseCreateBudgetDto,
   parseUpdateBudgetDto,
+  parseCreateBudgetThresholdDto,
+  parseBudgetThresholdConfigDto,
+  parseBudgetUtilizationDto,
   isValidCreateBudgetDto,
   isValidUpdateBudgetDto,
+  isValidCreateBudgetThresholdDto,
+  isValidBudgetThresholdConfigDto,
+  isValidBudgetUtilizationDto,
+  type BudgetThreshold,
+  type BudgetThresholdActionPolicy,
+  type BudgetThresholdConfig,
   type CreateBudgetDto,
   type UpdateBudgetDto,
+  type CreateBudgetThresholdDto,
+  type ValidatedBudgetUtilization,
 } from './schemas.js';
 
+export * from "./threshold-notifications.js";
 // `metrics.ts`/`validation.ts` both define `SpendRequest`, and `metrics.ts`/
 // `utils.ts` both export `calculateUtilization` with different signatures
 // (spent/limit vs. BigInt-safe per-asset allocation) — re-export explicitly,
@@ -55,6 +76,7 @@ export {
   DEFAULT_BUDGET_THRESHOLDS,
   createBudgetThresholdMonitor,
   evaluateBudgetThresholds,
+  evaluateBudgetUtilization,
   getHighestReachedThreshold,
   normalizeBudgetThresholds,
   type BudgetThresholdAlert,
@@ -69,6 +91,13 @@ export {
   type BudgetThresholdOptions,
   type BudgetThresholdSubject,
 } from './thresholds.js';
+export {
+  DEFAULT_UTILIZATION_THRESHOLDS,
+  checkBudgetUtilization,
+  type BudgetStatus,
+  type BudgetStatusWarning,
+  type BudgetUtilizationOptions,
+} from './utilization-check.js';
 export {
   assertValidThresholdPercent,
   assertValidUtilizationThreshold,
@@ -130,6 +159,16 @@ export {
   type BudgetExpenditureSummary,
   type BudgetExpenditureSummaryParams,
 } from './expenditure.js';
+export {
+  CreateBudgetInputSchema,
+  UpdateBudgetInputSchema,
+  SetBudgetThresholdsInputSchema,
+  BudgetThresholdResponseSchema,
+  type ValidatedCreateBudgetInput,
+  type ValidatedUpdateBudgetInput,
+  type ValidatedSetBudgetThresholdsInput,
+  type BudgetThresholdResponse,
+} from './schemas.js';
 
 import { Resource, type RequestOptionsExtras } from '@astroid/core';
 import type {
@@ -167,6 +206,12 @@ import {
   type BudgetAlertSubscription,
 } from './alerts.js';
 import { requestBudgetAdjustment } from './adjustments.js';
+import {
+  parseBudgetThresholdConfigDto,
+  parseCreateBudgetDto,
+  parseUpdateBudgetDto,
+  type BudgetThresholdConfig,
+} from './schemas.js';
 import type {
   BudgetAdjustmentRequest,
   BudgetAdjustmentResponse,
@@ -207,7 +252,8 @@ export class BudgetResource extends Resource {
    * ```
    */
   async create(input: CreateBudgetInput): Promise<Budget> {
-    const res = await this.client.post<Budget>('/budgets', input);
+    const validated = parseCreateBudgetDto(input);
+    const res = await this.client.post<Budget>('/budgets', validated);
     return res.data;
   }
 
@@ -317,7 +363,38 @@ export class BudgetResource extends Resource {
    * ```
    */
   async update(budgetId: string, input: UpdateBudgetInput): Promise<Budget> {
-    const res = await this.client.patch<Budget>(`/budgets/${encodeURIComponent(budgetId)}`, input);
+    const validated = parseUpdateBudgetDto(input);
+    const res = await this.client.patch<Budget>(
+      `/budgets/${encodeURIComponent(budgetId)}`,
+      validated,
+    );
+    return res.data;
+  }
+
+  /**
+   * Configure a budget's threshold policy (limit amount, asset code, warning
+   * triggers, and enforcement action policy).
+   *
+   * Validates `input` against {@link BudgetThresholdConfigSchema} locally
+   * before dispatching the HTTP request.
+   *
+   * @param budgetId The budget to configure thresholds for.
+   * @param input    The threshold configuration DTO.
+   * @param options  Extra request options forwarded to the HTTP client.
+   * @returns        The persisted {@link BudgetThresholdConfig}.
+   * @throws {ValidationError} When `input` fails runtime schema validation.
+   */
+  async configureThreshold(
+    budgetId: string,
+    input: BudgetThresholdConfig,
+    options?: RequestOptionsExtras,
+  ): Promise<BudgetThresholdConfig> {
+    const validated = parseBudgetThresholdConfigDto(input);
+    const res = await this.client.post<BudgetThresholdConfig>(
+      `/budgets/${encodeURIComponent(budgetId)}/thresholds`,
+      validated,
+      options,
+    );
     return res.data;
   }
 

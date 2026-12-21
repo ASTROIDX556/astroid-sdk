@@ -161,7 +161,7 @@ export interface RetryMiddlewareConfig extends RetryMiddlewareOptions {
    */
   jitter?: boolean;
 
-  /** Optional custom strategy for retry delay calculation. */
+  /** Optional custom delay strategy; returned values are clamped to maxDelayMs. */
   backoffStrategy?: BackoffStrategy;
 
   /**
@@ -232,7 +232,9 @@ export function createRetryMiddleware(options: RetryMiddlewareConfig = {}): Midd
     ...(retryableStatuses ? { retryableStatuses } : {}),
     ...(options.jitter !== undefined ? { jitter: options.jitter } : {}),
     ...(options.backoffFactor !== undefined ? { backoffFactor: options.backoffFactor } : {}),
-    ...(options.backoffStrategy !== undefined ? { backoffStrategy: options.backoffStrategy } : {}),
+    ...(options.backoffStrategy !== undefined
+      ? { backoffStrategy: options.backoffStrategy }
+      : {}),
     ...(retryableStatusCodes !== undefined ? { retryableStatusCodes } : {}),
   };
 
