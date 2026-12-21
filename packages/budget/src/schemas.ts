@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ValidationError } from '@astroid/errors';
 import type {
+  BudgetUtilization,
   CreateBudgetAlertInput,
   CreateBudgetInput,
   SetBudgetThresholdsInput,
@@ -92,6 +93,29 @@ export const BudgetThresholdResponseSchema = z
 
 /** Zod-inferred threshold response type. */
 export type BudgetThresholdResponse = z.infer<typeof BudgetThresholdResponseSchema>;
+
+/** A non-negative decimal string amount. */
+const DecimalStringSchema = z
+  .string()
+  .regex(/^(?:0|[1-9]\d*)(?:\.\d+)?$/, 'Expected a non-negative decimal string');
+
+/** Zod schema for a budget utilization snapshot DTO. */
+export const BudgetUtilizationSchema: z.ZodType<BudgetUtilization> = z.object({
+  budgetId: z.string().trim().min(1),
+  period: z.enum(['ONE_TIME', 'DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']),
+  periodStart: z.string().trim().min(1),
+  periodEnd: z.string().trim().min(1),
+  limit: DecimalStringSchema,
+  spent: DecimalStringSchema,
+  remaining: DecimalStringSchema,
+  utilization: z.number().finite().min(0),
+  percent: z.number().finite().min(0).max(100),
+  state: z.enum(['healthy', 'warning', 'critical', 'exhausted']),
+  wouldExceed: z.boolean().optional(),
+});
+
+/** Zod-inferred budget utilization DTO type. */
+export type ValidatedBudgetUtilization = z.infer<typeof BudgetUtilizationSchema>;
 
 /** Schema for creating a budget. */
 export const CreateBudgetDtoSchema: z.ZodType<CreateBudgetInput> = z.object({
@@ -190,6 +214,18 @@ export function parseCreateBudgetThresholdDto(value: unknown): CreateBudgetThres
   const parsed = CreateBudgetThresholdDtoSchema.safeParse(value);
   if (!parsed.success) throw validationError(parsed.error, 'threshold creation');
   return parsed.data;
+}
+
+/** Validate and return a budget utilization snapshot DTO. */
+export function parseBudgetUtilizationDto(value: unknown): ValidatedBudgetUtilization {
+  const parsed = BudgetUtilizationSchema.safeParse(value);
+  if (!parsed.success) throw validationError(parsed.error, 'utilization');
+  return parsed.data;
+}
+
+/** Return whether a value is a valid budget utilization snapshot DTO. */
+export function isValidBudgetUtilizationDto(value: unknown): value is ValidatedBudgetUtilization {
+  return BudgetUtilizationSchema.safeParse(value).success;
 }
 
 /** Return whether a value is a valid budget creation payload. */

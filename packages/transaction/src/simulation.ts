@@ -32,7 +32,10 @@ import {
 import { estimateFee } from './fee-estimation.js';
 import type { TransactionValidationCode } from './validator.js';
 import { validateTransactionEnvelope } from './validator.js';
-import { parseTransactionSimulationRequest } from './schemas.js';
+import {
+  TransactionSimulationRequestSchema,
+  parseTransactionSimulationRequest,
+} from './schemas.js';
 
 export interface SimulationOptions {
   networkPassphrase?: string;
@@ -1027,6 +1030,41 @@ export async function simulateTransaction(
     });
   }
 
+  const requestCandidate: TransactionSimulationRequest = { transactionXdr: xdr };
+  if (options.agentId !== undefined) requestCandidate.agentId = options.agentId;
+  if (options.walletId !== undefined) requestCandidate.walletId = options.walletId;
+  if (options.metadata !== undefined) requestCandidate.metadata = options.metadata;
+
+  const requestValidation = TransactionSimulationRequestSchema.safeParse(requestCandidate);
+  if (!requestValidation.success) {
+    const issue = requestValidation.error.issues[0];
+    const field = issue && issue.path.length > 0 ? issue.path.map(String).join('.') : '(root)';
+    const validationMessage = issue?.message ?? 'is invalid';
+    const error = new TransactionSimulationError(
+      `Transaction simulation request validation failed: ${field} ${validationMessage}.`,
+      {
+        code: 'VALIDATION_FAILED',
+        status: 400,
+        transactionXdr: xdr,
+        details: {
+          field,
+          issues: requestValidation.error.issues.map((entry) => ({
+            field: entry.path.length > 0 ? entry.path.map(String).join('.') : '(root)',
+            message: entry.message,
+          })),
+        },
+      },
+    );
+    return failedSimulation('VALIDATION_FAILED', error, {
+      operationCount,
+      baseFee,
+      valid: report.valid,
+      transactionXdr: xdr,
+      sourceAccount: decoded.sourceAccount,
+    });
+  }
+  const request: TransactionSimulationRequest = requestValidation.data;
+
   let feeEstimate: TransactionFeeEstimate | undefined;
   try {
     feeEstimate = await estimateFee({
@@ -1041,11 +1079,6 @@ export async function simulateTransaction(
   }
 
   const localEstimatedFee = feeEstimate ? Math.max(feeEstimate.recommendedFee, baseFee) : baseFee;
-
-  const request: TransactionSimulationRequest = { transactionXdr: xdr };
-  if (options.agentId !== undefined) request.agentId = options.agentId;
-  if (options.walletId !== undefined) request.walletId = options.walletId;
-  if (options.metadata !== undefined) request.metadata = options.metadata;
 
   let remote: TransactionSimulationRemoteResult | undefined;
   if (options.client && !options.skipRemote) {

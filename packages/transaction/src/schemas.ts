@@ -9,7 +9,10 @@
 
 import { Account, Networks } from '@stellar/stellar-base';
 import { ValidationError } from '@astroid/errors';
-import { AssetDescriptorSchema } from '@astroid/types';
+import {
+  AssetDescriptorSchema,
+  TransactionSimulationRequestSchema as TransactionSimulationRequestBaseSchema,
+} from '@astroid/types';
 import { z } from 'zod';
 
 import { decodeTransactionXDR } from './decoder.js';
@@ -17,7 +20,6 @@ import {
   isValidAssetIdentifier,
   isValidMemoId,
   isValidStellarPublicKey,
-  isValidXdr,
 } from './validate.js';
 
 const stellarAmountPattern = /^\d+(?:\.\d{1,7})?$/;
@@ -124,18 +126,13 @@ export const AssetPaymentTransactionInputSchema = z
   })
   .passthrough();
 
-const simulationRequestBaseSchema = z.object({
-  transactionXdr: z.string().trim().min(1, 'transactionXdr is required').refine(isValidXdr, {
-    message: 'transactionXdr must be canonical base64-encoded XDR',
-  }),
-  networkPassphrase: z.string().trim().min(1).optional(),
-  walletId: z.string().trim().min(1).optional(),
-  agentId: z.string().trim().min(1).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
-
-/** Schema for a remote transaction simulation request. */
-export const TransactionSimulationRequestSchema = simulationRequestBaseSchema.superRefine(
+/**
+ * Schema for a remote transaction simulation request.
+ *
+ * Extends the shared `@astroid/types` request schema with envelope decoding,
+ * so a malformed transaction cannot reach the HTTP client.
+ */
+export const TransactionSimulationRequestSchema = TransactionSimulationRequestBaseSchema.superRefine(
   (request, context) => {
     try {
       decodeTransactionXDR(request.transactionXdr, request.networkPassphrase ?? Networks.PUBLIC);

@@ -10,15 +10,19 @@ export {
   CreateBudgetThresholdDtoSchema,
   UpdateBudgetThresholdDtoSchema,
   SetBudgetThresholdsDtoSchema,
+  BudgetUtilizationSchema,
   parseCreateBudgetDto,
   parseUpdateBudgetDto,
   parseCreateBudgetThresholdDto,
+  parseBudgetUtilizationDto,
   isValidCreateBudgetDto,
   isValidUpdateBudgetDto,
   isValidCreateBudgetThresholdDto,
+  isValidBudgetUtilizationDto,
   type CreateBudgetDto,
   type UpdateBudgetDto,
   type CreateBudgetThresholdDto,
+  type ValidatedBudgetUtilization,
 } from './schemas.js';
 
 export * from "./threshold-notifications.js";
@@ -77,6 +81,13 @@ export {
   type BudgetThresholdOptions,
   type BudgetThresholdSubject,
 } from './thresholds.js';
+export {
+  DEFAULT_UTILIZATION_THRESHOLDS,
+  checkBudgetUtilization,
+  type BudgetStatus,
+  type BudgetStatusWarning,
+  type BudgetUtilizationOptions,
+} from './utilization-check.js';
 export {
   assertValidThresholdPercent,
   assertValidUtilizationThreshold,

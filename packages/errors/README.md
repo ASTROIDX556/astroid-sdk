@@ -31,7 +31,7 @@ try {
 **Domain** · `PolicyViolationError` · `AgentPolicyError` · `BudgetExceededError` ·
 `InsufficientFundsError` · `ApprovalRequiredError`
 
-**Stellar** · `InsufficientBalanceError` · `TrustlineMissingError` ·
+**Stellar** · `StellarTransactionError` · `InsufficientBalanceError` · `TrustlineMissingError` ·
 `StellarAuthError` · `SequenceConflictError` · `TransactionExpiredError` ·
 `StellarMalformedError` · `StellarNetworkError`
 
@@ -71,9 +71,12 @@ From an API error object:
 ## Stellar mapping
 
 `mapStellarError(body, ctx?)` maps a Horizon/submit-transaction result code to
-the hierarchy. `errorClassForStellarCode(code)`, `stellarCodeToApiError(code)`
-and `extractStellarResultCodes(body)` are the lower-level pieces, with
-`isStellarError(value)` as the matching guard.
+the hierarchy. `parseStellarErrorBody(body, ctx?)` parses nested API error
+envelopes and returns `undefined` for non-Stellar bodies.
+`decodeStellarResultXdr(xdr)` decodes a base64 transaction result XDR without a
+Stellar SDK dependency. `errorClassForStellarCode(code)`,
+`stellarCodeToApiError(code)` and `extractStellarResultCodes(body)` are the
+lower-level pieces, with `isStellarError(value)` as the matching guard.
 
 ## Guards
 
