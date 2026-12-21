@@ -21,6 +21,10 @@ import {
   AGENT_ROLE_VALUES,
   AGENT_STATUS_VALUES,
   AGENT_LIFECYCLE_EVENT_TYPE_VALUES,
+  AgentInitialBudgetSchema,
+  AgentMetadataSchema,
+  AgentRoleSchema,
+  AgentStatusSchema,
   CreateAgentDtoSchema,
   IsoDateTimeSchema,
   UpdateAgentDtoSchema,
@@ -39,6 +43,33 @@ import { isValidStellarPublicKey } from './validation.js';
 /* -------------------------------------------------------------------------- */
 /* Create / update schemas                                                     */
 /* -------------------------------------------------------------------------- */
+
+/** Return capability names that appear more than once (ignoring outer space). */
+function duplicateCapabilities(capabilities: readonly string[] | undefined): string[] {
+  if (!capabilities) return [];
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const capability of capabilities) {
+    const normalized = capability.trim();
+    if (seen.has(normalized)) duplicates.add(normalized);
+    seen.add(normalized);
+  }
+  return [...duplicates];
+}
+
+/** Report every duplicate capability on the `capabilities` path with its name. */
+function addDuplicateCapabilityIssues(
+  capabilities: readonly string[] | undefined,
+  context: z.RefinementCtx,
+): void {
+  for (const duplicate of duplicateCapabilities(capabilities)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['capabilities'],
+      message: `Duplicate capability "${duplicate}"`,
+    });
+  }
+}
 
 /**
  * Schema for an agent creation payload (`POST /agents`).
@@ -63,6 +94,7 @@ export const CreateAgentParamsSchema: z.ZodType<CreateAgentParams> = CreateAgent
         message: 'Expected a format-valid Stellar public key',
       });
     }
+    addDuplicateCapabilityIssues(params.capabilities, context);
   },
 );
 
@@ -82,6 +114,7 @@ export const UpdateAgentParamsSchema: z.ZodType<UpdateAgentParams> = UpdateAgent
         message: 'Expected a format-valid Stellar public key',
       });
     }
+    addDuplicateCapabilityIssues(params.capabilities, context);
   },
 );
 
@@ -89,6 +122,58 @@ export const UpdateAgentParamsSchema: z.ZodType<UpdateAgentParams> = UpdateAgent
 const nonBlankString = z.string().refine((value) => value.trim() !== '', {
   message: 'Expected a non-blank string',
 });
+
+/** A syntactically valid Stellar public key (`G…`). */
+const stellarPublicKeySchema = z.string().refine((value) => isValidStellarPublicKey(value), {
+  message: 'Expected a format-valid Stellar public key',
+});
+
+/**
+ * Schema for an agent configuration payload accepted by
+ * `validateAgentConfig()` — creation plus the extra configuration keys
+ * (`budget`, `stellarAddress`, `publicKey`, `signerAddress`, `signingKey`,
+ * `policies`, `policyIds`) callers may supply before registration.
+ *
+ * `initialBudget` is required unless the `budget` alias is provided. Capability
+ * names must be non-blank and unique, key material is checked for shape, and
+ * policy bindings must be non-blank id strings. The schema strips unknown keys
+ * (Zod's default object behaviour) so the validated configuration has a stable
+ * shape.
+ */
+export const AgentConfigSchema = z
+  .object({
+    name: z.string().refine((value) => value.trim() !== '', {
+      message: 'Expected "name" to be a non-blank string',
+    }),
+    capabilities: z
+      .array(nonBlankString)
+      .min(1, 'At least one agent capability is required'),
+    initialBudget: AgentInitialBudgetSchema.optional(),
+    budget: AgentInitialBudgetSchema.optional(),
+    description: z.string().optional(),
+    role: AgentRoleSchema.optional(),
+    status: AgentStatusSchema.optional(),
+    provider: nonBlankString.optional(),
+    model: nonBlankString.optional(),
+    primaryWalletId: nonBlankString.optional(),
+    stellarAddress: stellarPublicKeySchema.optional(),
+    publicKey: stellarPublicKeySchema.optional(),
+    signerAddress: stellarPublicKeySchema.optional(),
+    signingKey: nonBlankString.optional(),
+    metadata: AgentMetadataSchema.optional(),
+    policies: z.array(nonBlankString).optional(),
+    policyIds: z.array(nonBlankString).optional(),
+  })
+  .superRefine((config, context) => {
+    if (config.initialBudget === undefined && config.budget === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['initialBudget'],
+        message: 'Expected "initialBudget" (or its "budget" alias) to be provided',
+      });
+    }
+    addDuplicateCapabilityIssues(config.capabilities, context);
+  });
 
 /* -------------------------------------------------------------------------- */
 /* Lifecycle event schemas                                                     */
@@ -353,6 +438,12 @@ export function assertValidAgentQueryParams(
 /** Inferred input type of {@link CreateAgentParamsSchema}. */
 export type CreateAgentParamsInput = z.input<typeof CreateAgentParamsSchema>;
 
+/** Inferred type of {@link AgentConfigSchema}. */
+export type AgentConfig = z.infer<typeof AgentConfigSchema>;
+
+/** Inferred input type of {@link AgentConfigSchema}. */
+export type AgentConfigInput = z.input<typeof AgentConfigSchema>;
+
 /** Inferred input type of {@link UpdateAgentParamsSchema}. */
 export type UpdateAgentParamsInput = z.input<typeof UpdateAgentParamsSchema>;
 
@@ -378,6 +469,21 @@ export type AgentEventSubscriptionOptionsInput = z.infer<
 
 /** Inferred subscription DTO type from {@link AgentEventSubscriptionSchema}. */
 export type AgentEventSubscriptionDto = z.infer<typeof AgentEventSubscriptionSchema>;
+
+/**
+ * Validate and narrow an agent configuration payload with Zod.
+ *
+ * @param config The untrusted configuration payload.
+ * @returns      The validated configuration.
+ * @throws {AstroidValidationError} With the offending field in `details.field`.
+ */
+export function parseAgentConfig(config: unknown): AgentConfig {
+  const result = AgentConfigSchema.safeParse(config);
+  if (!result.success) {
+    throw toAstroidValidationError(result.error, 'config', config);
+  }
+  return result.data;
+}
 
 /**
  * Validate and narrow an agent event list query.

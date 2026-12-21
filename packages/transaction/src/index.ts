@@ -34,6 +34,7 @@ export * from './history.js';
 export * from './validation.js';
 export * from './schemas.js';
 export * from './validator.js';
+export * from './boundaries.js';
 export * from './fee-estimation.js';
 export * from './fees.js';
 export * from './fee-optimizer.js';
