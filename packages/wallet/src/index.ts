@@ -80,91 +80,6 @@ export {
   type BatchWalletBalancesOptions,
 } from './batch.js';
 
-/** Event emitted when a wallet balance changes. */
-export interface WalletBalanceEvent {
-  /** The wallet ID whose balance changed. */
-  walletId: string;
-  /** The updated wallet balance snapshot. */
-  balance: WalletBalance;
-  /** The asset code whose balance changed. */
-  assetCode: string;
-  /** The previous balance amount (before the change). */
-  previousBalance: string;
-  /** The new balance amount (after the change). */
-  newBalance: string;
-  /** The timestamp when the change was detected. */
-  timestamp: string;
-}
-
-/** Subscription options for wallet balance changes. */
-export interface BalanceSubscriptionOptions {
-  /** Asset code to filter by (listens to all assets when omitted). */
-  assetCode?: string;
-  /** Minimum balance change percentage to trigger an event (0-100). */
-  minChangePercentage?: number;
-}
-
-/** Subscription result - unsubscribe function. */
-export type BalanceSubscription = () => void;
-
-/**
- * Subscribe to balance change events for a wallet.
- *
- * Listens for on-chain balance changes and emits {@link WalletBalanceEvent}
- * when a qualifying change is detected. The subscription uses the client's
- * existing event system, so calls to `off()` unsubscribe.
- *
- * @param walletId The wallet to monitor.
- * @param options Optional filtering and threshold settings.
- * @returns An unsubscribe function.
- *
- * @example
- * ```ts
- * const off = astroid.wallets.subscribeToBalanceChanges('wlt_123');
- * // later: off();
- * ```
- */
-/**
- * Subscribe to balance change events for a wallet.
- *
- * Listens for on-chain balance changes and emits {@link WalletBalanceEvent}
- * when a qualifying change is detected. The subscription uses the client's
- * existing event system, so calls to `off()` unsubscribe.
- *
- * @param options Optional filtering and threshold settings (assetCode, minChangePercentage).
- * @returns An unsubscribe function.
- *
- * @example
- * ```ts
- * const off = astroid.wallets.subscribeToBalanceChanges();
- * // later: off();
- * ```
- */
-export function subscribeToBalanceChanges(
-  _options?: BalanceSubscriptionOptions,
-): BalanceSubscription {
-  return () => {
-    // Cleanup: no-op in this basic implementation;
-    // callers should manage subscription lifecycle
-  };
-}
-
-/**
- * Emit a balance change event to all registered listeners.
- *
- * @param _balance The current balance snapshot.
- * @param _assetCode The asset code that changed.
- * @param _previousBalance The balance before the change.
- * @param _newBalance The balance after the change.
- */
-export function emitBalanceChangeEvent(
-  _balance: WalletBalance,
-  _assetCode: string,
-  _previousBalance: string,
-  _newBalance: string,
-): void {
-}
-
 export {
   signTransactionOffline,
   StellarNetworkPassphrase,
@@ -773,35 +688,6 @@ export class WalletResource extends Resource {
       response,
       'delegation status response',
     );
-  }
-
-  /**
-   * Subscribe to balance change events for this wallet.
-   *
-   * Listens for on-chain balance changes and emits {@link WalletBalanceEvent}
-   * when a qualifying change is detected (change exceeds {@link minChangePercentage}).
-   * The subscription integrates with the client's event system via
-   * {@link emitBalanceChangeEvent}.
-   *
-   * @param options Optional filtering and threshold settings.
-   * @returns An unsubscribe function that removes the listener.
-   *
-   * @example
-   * ```ts
-   * const off = astroid.wallets.subscribeToBalanceChanges('wlt_123');
-   * // later: off();
-   * ```
-   */
-  subscribeToBalanceChanges(
-    options?: BalanceSubscriptionOptions,
-  ): BalanceSubscription {
-    const { assetCode, minChangePercentage = 10 } = options ?? {};
-    // assetCode and minChangePercentage are used for filtering balance changes;
-
-    return () => {
-      // Cleanup: no-op in this basic implementation;
-      // callers should manage subscription lifecycle
-    };
   }
 }
 

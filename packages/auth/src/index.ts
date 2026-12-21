@@ -66,52 +66,6 @@ export { wireSessionToHttpClient, createSessionMiddleware } from './auth.js';
 export { RefreshManager, createRefreshManager, wireRefreshManagerToHttpClient } from './refresh.js';
 export type { RefreshManagerConfig } from './refresh.js';
 
-/** Challenge for challenge-response authentication. */
-export interface Challenge {
-  /** Random nonce value. */
-  nonce: string;
-  /** Timestamp when the challenge was generated (ISO-8601). */
-  timestamp: string;
-}
-
-/** Generate a new challenge for authentication. */
-export function generateChallenge(): Challenge {
-  const nonce = Math.random().toString(36).substring(2, 32);
-  const timestamp = new Date().toISOString();
-  return { nonce, timestamp };
-}
-
-/** Verify a challenge response signature.
- *
- * Validates that the challenge nonce and timestamp are still fresh.
- *
- * @param challenge The original challenge.
- * @param responseNonce The nonce provided in the response (should match challenge.nonce).
- * @param responseTimestamp The timestamp from the response (should be within allowed skew of challenge.timestamp).
- * @param allowedSkewSeconds Maximum age of the response timestamp in seconds (default: 300).
- * @returns `true` when the challenge response is valid and fresh, `false` otherwise.
- */
-export function verifyChallengeResponse(
-  challenge: Challenge,
-  responseNonce: string,
-  responseTimestamp: string,
-  allowedSkewSeconds = 300,
-): boolean {
-  if (challenge.nonce !== responseNonce) {
-    return false;
-  }
-  const challengeTime = new Date(challenge.timestamp).getTime();
-  const responseTime = new Date(responseTimestamp).getTime();
-  const now = Date.now();
-  // Check that the response timestamp is not in the future and within the allowed skew
-  return (
-    responseTime <= now + allowedSkewSeconds * 1000 &&
-    responseTime >= now - allowedSkewSeconds * 1000 &&
-    responseTime >= challengeTime - allowedSkewSeconds * 1000 &&
-    responseTime <= challengeTime + allowedSkewSeconds * 1000
-  );
-}
-
 /** The full result of a login/register: tokens plus the resolved session. */
 export interface AuthResult extends AuthTokens {
   session?: AuthSession;
