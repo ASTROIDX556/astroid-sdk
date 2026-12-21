@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Agent, CreateAgentParams, UpdateAgentParams } from '@astroid/types';
 
 import { AgentClient } from '../client.js';
-import { AgentResource } from '../index.js';
+import { AgentResource, AstroidValidationError } from '../index.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -258,20 +258,16 @@ describe('AgentResource CRUD', () => {
       expect(http.get).toHaveBeenLastCalledWith('/agents', { query: {} });
     });
 
-    it('clamps out-of-bound and fractional limits into [1, 200]', async () => {
+    it('rejects invalid list limits before sending a request', async () => {
       http.get.mockResolvedValue(httpOk([]));
 
-      await resource.list({ limit: 0 });
-      expect(http.get).toHaveBeenLastCalledWith('/agents', { query: { limit: 1 } });
-
-      await resource.list({ limit: 500 });
-      expect(http.get).toHaveBeenLastCalledWith('/agents', { query: { limit: 200 } });
-
-      await resource.list({ limit: 10.7 });
-      expect(http.get).toHaveBeenLastCalledWith('/agents', { query: { limit: 10 } });
-
-      await resource.list({ limit: Number.POSITIVE_INFINITY });
-      expect(http.get).toHaveBeenLastCalledWith('/agents', { query: {} });
+      await expect(resource.list({ limit: 0 })).rejects.toBeInstanceOf(AstroidValidationError);
+      await expect(resource.list({ limit: 500 })).rejects.toBeInstanceOf(AstroidValidationError);
+      await expect(resource.list({ limit: 10.7 })).rejects.toBeInstanceOf(AstroidValidationError);
+      await expect(resource.list({ limit: Number.POSITIVE_INFINITY })).rejects.toBeInstanceOf(
+        AstroidValidationError,
+      );
+      expect(http.get).not.toHaveBeenCalled();
     });
 
     it('listAgents() resolves an empty result set to an empty page', async () => {

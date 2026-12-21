@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AgentLifecycleEvent } from '@astroid/types';
+import type { AgentLifecycleEvent, AgentLifecycleEventType } from '@astroid/types';
 
-import { AgentResource } from '../index.js';
+import { AgentResource, AstroidValidationError } from '../index.js';
 
 function createClientMock() {
   return {
@@ -70,6 +70,13 @@ describe('AgentResource event endpoints', () => {
     expect(http.get).toHaveBeenCalledWith('/v1/agents/agt_1/events', { query: {} });
   });
 
+  it('rejects invalid event filters before sending a request', async () => {
+    await expect(
+      resource.listEvents('agt_1', { eventTypes: ['agent.unknown' as AgentLifecycleEventType] }),
+    ).rejects.toBeInstanceOf(AstroidValidationError);
+    expect(http.get).not.toHaveBeenCalled();
+  });
+
   it('subscribe() POSTs the subscription options to the subscriptions path', async () => {
     const subscription = {
       id: 'sub_1',
@@ -100,6 +107,15 @@ describe('AgentResource event endpoints', () => {
     http.post.mockResolvedValue({ data: {} });
     await resource.subscribe('agt_1');
     expect(http.post).toHaveBeenCalledWith('/v1/agents/agt_1/events/subscriptions', {}, undefined);
+  });
+
+  it('rejects invalid subscription options before sending a request', async () => {
+    await expect(
+      resource.subscribe('agt_1', {
+        eventTypes: ['agent.unknown' as AgentLifecycleEventType],
+      }),
+    ).rejects.toBeInstanceOf(AstroidValidationError);
+    expect(http.post).not.toHaveBeenCalled();
   });
 
   it('unsubscribe() DELETEs the subscription path with encoded ids', async () => {

@@ -48,6 +48,8 @@ import {
   errorClassForCode,
   type AstroidErrorOptions,
 } from './index.js';
+import { refineAgentPolicyClass } from './classes.js';
+import { parseStellarErrorBody } from './stellar.js';
 
 /* -------------------------------------------------------------------------- */
 /* HTTP status → error class                                                   */
@@ -227,11 +229,22 @@ export function mapStatusToError(
     extractMessage(context.body) ??
     `Request failed with status ${status}`;
 
+  // A nested Stellar error envelope carries domain result codes; prefer the
+  // typed Stellar error when present.
+  const stellarError = parseStellarErrorBody(context.body, {
+    status,
+    message,
+    requestId: context.requestId,
+    details: context.details,
+    cause: context.cause,
+  });
+  if (stellarError) return stellarError;
+
   // 1. Body code wins — it is the most specific signal.
   if (envelope) {
-    const MappedErrorClass = errorClassForCode(envelope.code);
-    const ErrorClass = MappedErrorClass === AstroidError ? ApiError : MappedErrorClass;
     const details = { ...(envelope.details ?? {}), ...(context.details ?? {}) };
+    const MappedErrorClass = refineAgentPolicyClass(errorClassForCode(envelope.code), details);
+    const ErrorClass = MappedErrorClass === AstroidError ? ApiError : MappedErrorClass;
     return new ErrorClass(resolvedMessage, {
       code: envelope.code,
       status,

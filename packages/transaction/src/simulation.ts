@@ -22,10 +22,18 @@ export type { TransactionSimulationRequest };
 import { encodeTransaction } from './builder.js';
 import type { DecodedTxPayload } from './decoder.js';
 import { decodeTransactionXDR } from './decoder.js';
-import { TransactionSimulationError, normalizeTransactionError } from './errors.js';
+import {
+  TransactionSimulationError,
+  normalizeTransactionError,
+  parseSimulationError,
+} from './errors.js';
 import { estimateFee } from './fee-estimation.js';
 import type { TransactionValidationCode } from './validator.js';
 import { validateTransactionEnvelope } from './validator.js';
+import {
+  TransactionSimulationRequestSchema,
+  parseTransactionSimulationRequest,
+} from './schemas.js';
 
 export interface SimulationOptions {
   networkPassphrase?: string;
@@ -116,14 +124,15 @@ export async function simulateTransactionWithClient(
     xdrString = transactionOrXdr.toXDR();
   }
 
+  const request: SimulationRequest = parseTransactionSimulationRequest({
+    transactionXdr: xdrString,
+    networkPassphrase: options.networkPassphrase ?? Networks.PUBLIC,
+    ...(options.walletId !== undefined ? { walletId: options.walletId } : {}),
+    ...(options.agentId !== undefined ? { agentId: options.agentId } : {}),
+    ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
+  });
+
   try {
-    const request: SimulationRequest = {
-      transactionXdr: xdrString,
-      networkPassphrase: options.networkPassphrase ?? Networks.PUBLIC,
-      ...(options.walletId !== undefined ? { walletId: options.walletId } : {}),
-      ...(options.agentId !== undefined ? { agentId: options.agentId } : {}),
-      ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
-    };
     const response = await options.client.post<unknown>('/transactions/simulate', request);
     const parsed = parseRemoteSimulation(response.data, xdrString);
     return {
@@ -965,6 +974,41 @@ export async function simulateTransaction(
     });
   }
 
+  const requestCandidate: TransactionSimulationRequest = { transactionXdr: xdr };
+  if (options.agentId !== undefined) requestCandidate.agentId = options.agentId;
+  if (options.walletId !== undefined) requestCandidate.walletId = options.walletId;
+  if (options.metadata !== undefined) requestCandidate.metadata = options.metadata;
+
+  const requestValidation = TransactionSimulationRequestSchema.safeParse(requestCandidate);
+  if (!requestValidation.success) {
+    const issue = requestValidation.error.issues[0];
+    const field = issue && issue.path.length > 0 ? issue.path.map(String).join('.') : '(root)';
+    const validationMessage = issue?.message ?? 'is invalid';
+    const error = new TransactionSimulationError(
+      `Transaction simulation request validation failed: ${field} ${validationMessage}.`,
+      {
+        code: 'VALIDATION_FAILED',
+        status: 400,
+        transactionXdr: xdr,
+        details: {
+          field,
+          issues: requestValidation.error.issues.map((entry) => ({
+            field: entry.path.length > 0 ? entry.path.map(String).join('.') : '(root)',
+            message: entry.message,
+          })),
+        },
+      },
+    );
+    return failedSimulation('VALIDATION_FAILED', error, {
+      operationCount,
+      baseFee,
+      valid: report.valid,
+      transactionXdr: xdr,
+      sourceAccount: decoded.sourceAccount,
+    });
+  }
+  const request: TransactionSimulationRequest = requestValidation.data;
+
   let feeEstimate: TransactionFeeEstimate | undefined;
   try {
     feeEstimate = await estimateFee({
@@ -979,11 +1023,6 @@ export async function simulateTransaction(
   }
 
   const localEstimatedFee = feeEstimate ? Math.max(feeEstimate.recommendedFee, baseFee) : baseFee;
-
-  const request: TransactionSimulationRequest = { transactionXdr: xdr };
-  if (options.agentId !== undefined) request.agentId = options.agentId;
-  if (options.walletId !== undefined) request.walletId = options.walletId;
-  if (options.metadata !== undefined) request.metadata = options.metadata;
 
   let remote: TransactionSimulationRemoteResult | undefined;
   if (options.client && !options.skipRemote) {
@@ -1044,24 +1083,36 @@ export async function simulateTransaction(
             firstString(raw.message, firstRecordString(raw.error, 'message')),
           ) ?? 'Transaction rejected by the Astroid policy engine.';
         } else if (parsed.status === 'failed') {
-          remote.errorCode = 'SIMULATION_FAILED';
-          remote.errorMessage =
-            parsed.diagnostics?.detail ??
-            (parsed.diagnostics?.stellarCode !== undefined
-              ? `Transaction failed with result code "${parsed.diagnostics.stellarCode}".`
-              : 'Remote simulation reported a failed outcome.');
+          const errorCode =
+            parseSimulationErrorCode(
+              raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code'),
+            ) ?? 'SIMULATION_FAILED';
+          const error = parseSimulationError(raw, {
+            code: errorCode,
+            fallbackMessage: 'Remote simulation reported a failed outcome.',
+            transactionXdr: xdr,
+            status: 400,
+          });
+          remote.errorCode = error.code;
+          remote.errorMessage = error.message;
         } else if (parsed.status === 'fee_bump_required') {
           remote.errorCode = 'FEE_BUMP_REQUIRED';
           remote.errorMessage =
             parsed.feeBumpSuggestion?.reason ??
             'The simulation indicates a higher fee (fee bump) is required.';
         } else if (raw.success === false) {
-          remote.errorCode =
-            parseSimulationErrorCode(raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code')) ??
-            'SIMULATION_FAILED';
-          remote.errorMessage =
-            firstString(raw.message, firstRecordString(raw.error, 'message')) ??
-            'Remote simulation reported a failed outcome.';
+          const errorCode =
+            parseSimulationErrorCode(
+              raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code'),
+            ) ?? 'SIMULATION_FAILED';
+          const error = parseSimulationError(raw, {
+            code: errorCode,
+            fallbackMessage: 'Remote simulation reported a failed outcome.',
+            transactionXdr: xdr,
+            status: 400,
+          });
+          remote.errorCode = error.code;
+          remote.errorMessage = error.message;
         }
         // A reported minimum fee above the current bid must not be silently
         // swallowed either, even when the backend kept `success: true`: at the
@@ -1155,13 +1206,11 @@ export async function simulateTransaction(
       result.errorMessage = remote.errorMessage;
       if (result.errorCode !== undefined && result.errorMessage !== undefined) {
         result.failureReasons = withLeadingReason(remote.failureReasons, result.errorMessage);
-        result.error = new TransactionSimulationError(result.errorMessage, {
+        result.error = parseSimulationError(remote.data ?? {}, {
           code: result.errorCode,
+          fallbackMessage: result.errorMessage,
           status: 400,
           transactionXdr: xdr,
-          stellarCode: remote.diagnostics?.stellarCode,
-          operationCode: remote.diagnostics?.operationCode,
-          operationResultCodes: remote.diagnostics?.operationResultCodes,
           details: {
             policyEvaluation: remote.policyEvaluation,
             violations: remote.policyEvaluation?.violations,

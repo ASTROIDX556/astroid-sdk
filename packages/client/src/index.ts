@@ -29,11 +29,11 @@ import {
   SDK_VERSION,
   type AstroidClientConfig as CoreClientConfig,
   type AstroidResponse,
+  type BackoffStrategy,
   type Middleware,
   type QueryValue,
   type RequestOptions,
   type RequestOptionsExtras,
-  type RetryOptions,
   type RetryConfig,
 } from '@astroid/core';
 import type { PaginatedResponse, PaginationParams, ResponseMeta } from '@astroid/types';
@@ -76,6 +76,7 @@ import type {
 } from '@astroid/types';
 import { createErrorTranslatorMiddleware } from './middleware/error.js';
 import { createTokenRefreshInterceptor } from './token-refresh.js';
+import { resolveRetryOptions } from './retry.js';
 
 /**
  * Configuration accepted by `new Astroid({ ... })`.
@@ -100,6 +101,8 @@ export interface AstroidClientConfig extends CoreClientConfig {
   baseDelay?: number;
   /** Base backoff delay in ms before the first retry (alias for `minTimeout` / `retry.baseDelayMs`). */
   baseDelayMs?: number;
+  /** Base backoff delay in ms before the first retry (alias for `baseDelayMs` / `retry.initialDelayMs`). */
+  initialDelayMs?: number;
   /**
    * Maximum backoff delay in ms for any single retry (shorthand for
    * `retry.maxDelayMs`).
@@ -137,6 +140,8 @@ export interface AstroidClientConfig extends CoreClientConfig {
    * Default `true`; set to `false` for deterministic delays.
    */
   jitter?: boolean;
+  /** Optional custom delay strategy; returned delays are capped at maxDelayMs. */
+  backoffStrategy?: BackoffStrategy;
   /**
    * Base retry delay in ms. Legacy alias for {@link AstroidClientConfig.minTimeout}.
    * @deprecated Prefer `minTimeout` or `baseDelay`.
@@ -746,6 +751,7 @@ export class Astroid {
 }
 
 export default Astroid;
+export type { BackoffStrategy, BackoffStrategyContext } from '@astroid/core';
 export { Astroid as AstroidClient, Astroid as AstroidHttpClient, HttpClient };
 
 /**
@@ -766,6 +772,7 @@ function normalizeConfig(config: AstroidClientConfig): CoreClientConfig {
     minTimeout,
     baseDelay,
     baseDelayMs: customBaseDelayMs,
+    initialDelayMs,
     maxTimeout,
     maxDelay,
     maxDelayMs: customMaxDelayMs,
@@ -774,24 +781,31 @@ function normalizeConfig(config: AstroidClientConfig): CoreClientConfig {
     retryableStatuses,
     retryableStatusCodes,
     jitter,
+    backoffStrategy,
     retry,
     retryPolicy,
     retryOptions,
     ...rest
   } = config;
 
-  const shorthand: RetryOptions = {};
-  const resolvedRetries = retries ?? maxRetries;
-  if (resolvedRetries !== undefined) shorthand.maxRetries = resolvedRetries;
-  const resolvedBaseDelay = minTimeout ?? baseDelay ?? customBaseDelayMs ?? retryDelay;
-  if (resolvedBaseDelay !== undefined) shorthand.baseDelayMs = resolvedBaseDelay;
-  const resolvedMaxDelay = maxTimeout ?? maxDelay ?? customMaxDelayMs;
-  if (resolvedMaxDelay !== undefined) shorthand.maxDelayMs = resolvedMaxDelay;
-  const resolvedBackoffFactor = backoffFactor ?? factor;
-  if (resolvedBackoffFactor !== undefined) shorthand.backoffFactor = resolvedBackoffFactor;
-  const resolvedStatuses = retryableStatuses ?? retryableStatusCodes;
-  if (resolvedStatuses !== undefined) shorthand.retryableStatuses = resolvedStatuses;
-  if (jitter !== undefined) shorthand.jitter = jitter;
+  const shorthand = resolveRetryOptions({
+    retries,
+    maxRetries,
+    retryDelay,
+    minTimeout,
+    baseDelay,
+    baseDelayMs: customBaseDelayMs,
+    initialDelayMs,
+    maxTimeout,
+    maxDelay,
+    maxDelayMs: customMaxDelayMs,
+    backoffFactor,
+    factor,
+    retryableStatuses,
+    retryableStatusCodes,
+    jitter,
+    backoffStrategy,
+  });
 
   const rawRetry = retry ?? retryPolicy ?? retryOptions;
 
@@ -870,7 +884,12 @@ export {
 // Retry policy helpers from the modular `retry` entry point. `createRetryMiddleware`
 // and `retryMiddleware` are already re-exported above; these add the pieces the
 // retry module owns directly.
-export { computeRetryDelay, type RetryMiddlewareConfig } from './retry.js';
+export {
+  computeRetryDelay,
+  resolveRetryOptions,
+  type RetryMiddlewareConfig,
+  type RetryShorthandOptions,
+} from './retry.js';
 export {
   createRateLimiterMiddleware,
   rateLimiterMiddleware,

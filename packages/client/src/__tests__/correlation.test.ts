@@ -15,6 +15,7 @@ import {
   createCorrelationMiddleware,
   CORRELATION_ID_HEADER,
   REQUEST_ID_HEADER,
+  X_CORRELATION_ID_HEADER,
 } from '../middleware/correlation.js';
 
 /* -------------------------------------------------------------------------- */
@@ -332,6 +333,34 @@ describe('Correlation ID through Astroid client', () => {
     const lastCall = onResponse.mock.calls[onResponse.mock.calls.length - 1]![0];
     expect(lastCall.status).toBe(404);
     expect(lastCall.success).toBe(false);
+  });
+
+  it('generates a correlation ID when absent and preserves it across retry cycles', async () => {
+    const seen: Array<Record<string, string>> = [];
+    const mockFetch = vi.fn().mockImplementation(async (_url: string | URL, opts?: RequestInit) => {
+      seen.push((opts?.headers as Record<string, string>) ?? {});
+      if (seen.length === 1) {
+        return errorResponse(503, 'Service unavailable', 'UNAVAILABLE');
+      }
+      return jsonResponse({ data: { id: 'w1' } });
+    });
+
+    const client = new Astroid({
+      apiKey: 'sk_test',
+      baseUrl: 'https://api.test/v1',
+      fetch: mockFetch as unknown as typeof fetch,
+      retries: 1,
+      baseDelayMs: 1,
+      maxDelayMs: 1,
+    });
+
+    await client.wallets.get('w1');
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    const firstCorrelationId = seen[0]?.[X_CORRELATION_ID_HEADER];
+    expect(firstCorrelationId).toMatch(UUID_V4_RE);
+    expect(seen[1]?.[X_CORRELATION_ID_HEADER]).toBe(firstCorrelationId);
+    expect(seen[1]?.[CORRELATION_ID_HEADER]).toBe(firstCorrelationId);
   });
 
   it('generates different correlation IDs for concurrent requests', async () => {
