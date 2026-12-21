@@ -8,7 +8,7 @@ import type {
   Paginated,
   UpdateAgentParams,
 } from '@astroid/types';
-import { queryKeys } from '../hooks.js';
+import { queryKeys } from '../query-keys.js';
 import {
   invalidateAgentQueries,
   patchAgentDetail,

@@ -1,3 +1,4 @@
+export { queryKeys, invalidateQueries, type QueryDomain } from './query-keys.js';
 export { AstroidProvider, type AstroidProviderProps } from './provider.js';
 export {
   useUpdateBudget as useBudgetMutation,
@@ -10,8 +11,6 @@ export {
 export {
   useAstroid,
   useAstroidClient,
-  queryKeys,
-  invalidateQueries,
   useWallets,
   useWallet,
   useTransfer,
