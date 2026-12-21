@@ -131,6 +131,8 @@ export {
   useBudgetThresholds,
   budgetAlertKeys,
   type UseBudgetAlertsOptions,
+  type UseBudgetAlertsResult,
+  type BudgetAlertThresholdStatus,
 } from './hooks/useBudgetAlerts.js';
 export {
   usePolicies,

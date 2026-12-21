@@ -1,9 +1,9 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useBudgetAlertSubscriptions } from '../index.js';
 import { useBudgetAlerts } from '../hooks/useBudgetAlerts.js';
 import { createMockClient, createWrapper } from './test-utils.js';
-import type { BudgetAlert, Paginated } from '@astroid/types';
+import type { BudgetAlert, BudgetUtilization, Paginated } from '@astroid/types';
 
 const MOCK_ALERT: BudgetAlert = {
   id: 'alt_123',
@@ -29,6 +29,24 @@ const MOCK_PAGINATED_ALERTS: Paginated<BudgetAlert> = {
     hasPreviousPage: false,
   },
 };
+
+/** Build a utilization snapshot at the given percent consumed. */
+function utilizationAt(percent: number): BudgetUtilization {
+  const limit = 1000;
+  const spent = (limit * percent) / 100;
+  return {
+    budgetId: 'bud_123',
+    period: 'MONTHLY',
+    periodStart: '2025-01-01T00:00:00.000Z',
+    periodEnd: '2025-02-01T00:00:00.000Z',
+    limit: limit.toFixed(2),
+    spent: spent.toFixed(2),
+    remaining: (limit - spent).toFixed(2),
+    utilization: spent / limit,
+    percent,
+    state: percent >= 100 ? 'exhausted' : percent >= 80 ? 'warning' : 'healthy',
+  };
+}
 
 describe('useBudgetAlerts', () => {
   it('fetches budget alerts for a given budgetId', async () => {
@@ -97,6 +115,65 @@ describe('useBudgetAlerts', () => {
 
     expect(result.current.error).toEqual(mockError);
   });
+
+  it('returns utilization ratio and normal threshold status below the warning threshold', async () => {
+    const client = createMockClient();
+    client.budgets.listAlerts = vi.fn(async () => MOCK_PAGINATED_ALERTS);
+    client.budgets.utilization = vi.fn(async () => utilizationAt(45));
+
+    const { Wrapper } = createWrapper(client);
+    const { result } = renderHook(() => useBudgetAlerts('bud_123'), { wrapper: Wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.utilizationRatio).toBeCloseTo(0.45));
+
+    expect(result.current.thresholdStatus).toBe('normal');
+    expect(result.current.refetch).toEqual(expect.any(Function));
+  });
+
+  it('reports warning at 90% utilization', async () => {
+    const client = createMockClient();
+    client.budgets.listAlerts = vi.fn(async () => MOCK_PAGINATED_ALERTS);
+    client.budgets.utilization = vi.fn(async () => utilizationAt(90));
+
+    const { Wrapper } = createWrapper(client);
+    const { result } = renderHook(() => useBudgetAlerts('bud_123'), { wrapper: Wrapper });
+
+    await waitFor(() => expect(result.current.thresholdStatus).toBe('warning'));
+    expect(result.current.utilizationRatio).toBeCloseTo(0.9);
+  });
+
+  it('reports exceeded at 100% utilization', async () => {
+    const client = createMockClient();
+    client.budgets.listAlerts = vi.fn(async () => MOCK_PAGINATED_ALERTS);
+    client.budgets.utilization = vi.fn(async () => utilizationAt(100));
+
+    const { Wrapper } = createWrapper(client);
+    const { result } = renderHook(() => useBudgetAlerts('bud_123'), { wrapper: Wrapper });
+
+    await waitFor(() => expect(result.current.thresholdStatus).toBe('exceeded'));
+    expect(result.current.utilizationRatio).toBeCloseTo(1);
+  });
+
+  it('refetch refreshes both the alert list and the utilization snapshot', async () => {
+    const client = createMockClient();
+    client.budgets.listAlerts = vi.fn(async () => MOCK_PAGINATED_ALERTS);
+    client.budgets.utilization = vi.fn(async () => utilizationAt(85));
+
+    const { Wrapper } = createWrapper(client);
+    const { result } = renderHook(() => useBudgetAlerts('bud_123'), { wrapper: Wrapper });
+
+    await waitFor(() => expect(result.current.thresholdStatus).toBe('warning'));
+    expect(client.budgets.listAlerts).toHaveBeenCalledTimes(1);
+    expect(client.budgets.utilization).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    expect(client.budgets.listAlerts).toHaveBeenCalledTimes(2);
+    expect(client.budgets.utilization).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('useBudgetAlertSubscriptions', () => {
@@ -112,5 +189,6 @@ describe('useBudgetAlertSubscriptions', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(MOCK_PAGINATED_ALERTS);
     expect(client.budgets.listAlerts).toHaveBeenCalledWith('bud_123', undefined);
+    expect(result.current.thresholdStatus).toBe('normal');
   });
 });
