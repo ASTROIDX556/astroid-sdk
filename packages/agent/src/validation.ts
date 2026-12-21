@@ -45,7 +45,7 @@ import { AstroidValidationError } from './errors.js';
  * verified server-side. It matches the check used by `@astroid/policy`'s
  * policy builder so client-side validation is consistent across packages.
  */
-const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7](?:[A-Z2-7]{51}|[A-Z2-7]{55})$/;
+const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7](?:[A-Z2-7]{50}|[A-Z2-7]{54})$/;
 
 /**
  * Non-negative decimal amount, e.g. `"0"`, `"500"` or `"1000.00"`.
