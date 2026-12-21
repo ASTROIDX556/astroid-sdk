@@ -897,24 +897,6 @@ export class PolicyRuleBuilder {
     return result;
   }
 
-  /** Whether the accumulated rule has no validation issues. */
-    if (issues.length === 0) {
-      const result = [] as unknown as PolicyRuleValidationResult;
-      Object.defineProperties(result, {
-        valid: { value: true, enumerable: false },
-        issues: { value: [], enumerable: false },
-      });
-      return result;
-    }
-    const result: PolicyRuleValidationResult = {
-      valid: false,
-      issues,
-      some: (predicate) => issues.some(predicate),
-      map: (transform) => issues.map(transform),
-    };
-    return result;
-  }
-
   /** Whether the accumulated rule is currently valid. */
   isValid(): boolean {
     return this.validate().valid;
