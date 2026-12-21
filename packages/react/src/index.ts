@@ -7,6 +7,7 @@ export {
   type UpdateBudgetMutationVariables,
   type AllocateBudgetVariables,
   type UpdateBudgetThresholdMutationVariables,
+  type AllocateBudgetMutationData,
 } from './hooks/use-budget-mutations.js';
 export {
   useAstroid,

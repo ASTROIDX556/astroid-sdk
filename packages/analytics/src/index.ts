@@ -156,6 +156,14 @@ export {
   type TimeSeriesQueryParams,
 } from './time-series.js';
 
+// New analytics aggregation query helpers (issue #611)
+export {
+  buildTransfersQuery,
+  buildListAgentsCursorQuery,
+  buildListBudgetsCursorQuery,
+  buildMetricsQuery,
+} from './query.js';
+
 // Telemetry event tracking (issue #380): non-blocking, batching analytics
 // client with graceful failure handling and zero-overhead disabled mode.
 export {

@@ -26,6 +26,14 @@ export {
   type FeeBumpSuggestion,
   type SimulateTransactionOptions,
   type TransactionSimulationReport,
+  type SimulationDiagnostics,
+} from './simulate.js';
+
+// Transaction simulation helper methods (issue #609)
+export {
+  extractSimulationDiagnostics,
+  formatSimulationError,
+  getFeeBumpSuggestionFromRecord,
 } from './simulate.js';
 export * from './submit.js';
 export * from './status.js';

@@ -446,5 +446,68 @@ export function buildListBudgetsQuery(params: AnalyticsQueryOptions): string {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Additional analytics aggregation query helpers                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Build query for `/analytics/transfers` endpoint.
+ *
+ * @param params Analytics query parameters.
+ * @param basePath API route prefix.
+ * @returns A path string such as `'/analytics/transfers?startDate=…&endDate=…'`.
+ */
+export function buildTransfersQuery(params: AnalyticsQueryOptions): string {
+  return buildAnalyticsPath(params, '/analytics/transfers');
+}
+
+/**
+ * Build query for `/analytics/agents` list (cursor-paginated) endpoint.
+ *
+ * @param params Analytics query parameters.
+ * @returns A path string with cursor-based pagination.
+ */
+export function buildListAgentsCursorQuery(params: AnalyticsQueryOptions): string {
+  return buildAnalyticsPath(params, '/analytics/agents/cursor');
+}
+
+/**
+ * Build query for `/analytics/budgets` list (cursor-paginated) endpoint.
+ *
+ * @param params Analytics query parameters.
+ * @returns A path string with cursor-based pagination.
+ */
+export function buildListBudgetsCursorQuery(params: AnalyticsQueryOptions): string {
+  return buildAnalyticsPath(params, '/analytics/budgets/cursor');
+}
+
+/**
+ * Build a time-range query with explicit interval and metric selection.
+ *
+ * @param startDate Inclusive start of the reporting window (ISO-8601).
+ * @param endDate Exclusive end of the reporting window (ISO-8601).
+ * @param interval Bucket granularity ('hour' | 'day' | 'week').
+ * @param metrics Metrics to include (e.g., ['transaction_volume', 'fee_expenditure']).
+ * @returns A URLSearchParams instance ready to be appended to a URL.
+ *
+ * @example
+ * ```ts
+ * const params = buildMetricsQuery(
+ *   '2026-01-01T00:00:00.000Z',
+ *   '2026-01-08T00:00:00.000Z',
+ *   'day',
+ *   ['transaction_volume', 'fee_expenditure']
+ * );
+ * ```
+ */
+export function buildMetricsQuery(
+  startDate: string,
+  endDate: string,
+  interval: 'hour' | 'day' | 'week',
+  metrics: readonly string[],
+): URLSearchParams {
+  return buildAnalyticsQuery({ startDate, endDate, interval, metrics });
+}
+
+/* -------------------------------------------------------------------------- */
 /* Re-export types from @astroid/types for convenience                         */
 /* -------------------------------------------------------------------------- */

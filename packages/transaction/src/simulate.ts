@@ -401,3 +401,130 @@ function extractFeeBump(record: Record<string, unknown>): FeeBumpSuggestion | un
 
   return undefined;
 }
+
+/**
+ * Extract diagnostics from a simulation response record.
+ *
+ * Parses the diagnostics object from a simulation API response,
+ * returning structured diagnostic information including stellar codes,
+ * operation codes, result codes and detailed messages.
+ *
+ * @param record The simulation response record.
+ * @returns Structured diagnostics, or undefined if none available.
+ *
+ * @example
+ * ```ts
+ * const diagnostics = extractSimulationDiagnostics(response);
+ * if (diagnostics) {
+ *   console.error(diagnostics.detail);
+ *   console.error(diagnostics.operationCode);
+ * }
+ * ```
+ */
+function extractSimulationDiagnostics(
+  record: Record<string, unknown>,
+): SimulationDiagnostics | undefined {
+  const container = isRecord(record.diagnostics) ?? isRecord(record.error) ?? record;
+
+  let stellarCode: string | undefined;
+  let operationCode: string | undefined;
+  let operationResultCodes: string[] | undefined;
+  let failedOperationIndex: number | undefined;
+  let detail: string | undefined;
+
+  if (typeof container.stellarCode === 'string') stellarCode = container.stellarCode;
+  else if (typeof container.transaction === 'string') stellarCode = container.transaction;
+
+  if (typeof container.operationCode === 'string') operationCode = container.operationCode;
+
+  const resultCodes = isRecord(isRecord(record.extras)?.result_codes);
+
+  if (resultCodes) {
+    if (typeof resultCodes.transaction === 'string' && !stellarCode) {
+      stellarCode = resultCodes.transaction;
+    }
+    if (Array.isArray(resultCodes.operations)) {
+      operationResultCodes = resultCodes.operations.filter(
+        (c): c is string => typeof c === 'string' && c.length > 0,
+      );
+    }
+  }
+
+  if (operationResultCodes && operationResultCodes.length > 0 && !operationCode) {
+    operationCode = operationResultCodes[0];
+  }
+
+  if (typeof container.failedOperationIndex === 'number') {
+    failedOperationIndex = container.failedOperationIndex;
+  }
+
+  if (typeof container.detail === 'string') {
+    detail = container.detail;
+  } else if (typeof record.message === 'string') {
+    detail = record.message;
+  }
+
+  if (!stellarCode && !operationCode && !operationResultCodes && failedOperationIndex === undefined && !detail) {
+    return undefined;
+  }
+
+  return {
+    stellarCode,
+    operationCode,
+    operationResultCodes,
+    failedOperationIndex,
+    detail,
+  };
+}
+
+/**
+ * Format a simulation error into a user-friendly message.
+ *
+ * Takes a simulation error and returns a human-readable description
+ * of what went wrong, suitable for display in UIs or logging.
+ *
+ * @param error The simulation error to format.
+ * @returns A human-readable error message.
+ */
+function formatSimulationError(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object') {
+    if (typeof (error as Record<string, unknown>).message === 'string') {
+      return (error as Record<string, unknown>).message;
+    }
+    if (typeof (error as Record<string, unknown>).detail === 'string') {
+      return (error as Record<string, unknown>).detail;
+    }
+  }
+  return 'Unknown simulation error';
+}
+
+/**
+ * Get the fee bump suggestion from a simulation response,
+ * normalizing across different response formats.
+ *
+ * Extracts fee bump information from a simulation API response,
+ * handling both explicit feeBump blocks and status-based suggestions.
+ *
+ * @param record The simulation response record.
+ * @returns A fee bump suggestion, or undefined if none available.
+ */
+function getFeeBumpSuggestionFromRecord(
+  record: Record<string, unknown>,
+): FeeBumpSuggestion | undefined {
+  // Try explicit feeBumpSuggestion field first
+  const explicit = extractFeeBump(record);
+  if (explicit) return explicit;
+
+  // Fall back to status-based suggestion
+  if (record.status === 'fee_bump_required') {
+    return {
+      required: true,
+      suggestedFee: typeof record.suggestedFee === 'number' ? record.suggestedFee : undefined,
+      reason: typeof record.reason === 'string' ? record.reason : undefined,
+    };
+  }
+
+  return undefined;
+}

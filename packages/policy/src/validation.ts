@@ -353,3 +353,122 @@ export function isValidPolicyConfig(config: unknown): config is PolicyConfig {
     return false;
   }
 }
+
+/**
+ * Validate a policy rule draft and return detailed validation issues.
+ *
+ * This is a lighter-weight validation that returns all issues found,
+ * without throwing. Useful for UIs that want to display all problems
+ * at once without interrupting the workflow.
+ *
+ * @param draft The policy draft to validate.
+ * @returns An array of {@link PolicyValidationIssue}, empty when valid.
+ *
+ * @example
+ * ```ts
+ * const issues = validatePolicyRuleDraft({
+ *   name: 'Test',
+ *   type: 'MAX_AMOUNT',
+ *   configuration: { maxAmount: 100 },
+ * });
+ * // issues is [] when valid
+ * ```
+ */
+export function validatePolicyRuleDraft(
+  draft: PolicyDraftCandidate,
+): PolicyValidationIssue[] {
+  return validatePolicyRule(draft);
+}
+
+/**
+ * Validate that a policy rule has the minimum required configuration for its type.
+ *
+ * Checks that a rule of a given type has the required configuration fields
+ * filled in, without performing full semantic validation.
+ *
+ * @param type The policy type to check against.
+ * @param configuration The rule configuration to validate.
+ * @returns An array of validation issue strings, empty when valid.
+ *
+ * @example
+ * ```ts
+ * const issues = validateMinimalPolicyConfig('MAX_AMOUNT', { maxAmount: 100 });
+ * // issues is [] when valid
+ * ```
+ */
+export function validateMinimalPolicyConfig(
+  type: PolicyType,
+  configuration: PolicyConfiguration,
+): string[] {
+  const issues: string[] = [];
+
+  const required: string | undefined = REQUIRED_CONFIGURATION_FIELD[type];
+  if (required !== undefined && configuration[required] === undefined) {
+    issues.push(`Missing required configuration: ${required}`);
+  }
+
+  if (type === 'MAX_AMOUNT' || type === 'MIN_AMOUNT') {
+    if (configuration.maxAmount === undefined) {
+      issues.push('maxAmount is required for amount-based policies');
+    }
+    if (configuration.minAmount === undefined) {
+      issues.push('minAmount is required for amount-based policies');
+    }
+  }
+
+  if (type === 'ALLOWED_RECIPIENTS' || type === 'BLOCKED_RECIPIENTS') {
+    if (!configuration.allowedRecipients?.length) {
+      issues.push('allowedRecipients or blockedRecipients list is required');
+    }
+  }
+
+  if (type === 'ALLOWED_ASSETS' || type === 'BLOCKED_ASSETS') {
+    if (!configuration.allowedAssets?.length) {
+      issues.push('allowedAssets or blockedAssets list is required');
+    }
+  }
+
+  if (type === 'DAILY_BUDGET' || type === 'WEEKLY_BUDGET' || type === 'MONTHLY_BUDGET') {
+    if (configuration.dailyLimit === undefined && type === 'DAILY_BUDGET') {
+      issues.push('dailyLimit is required for daily budget policies');
+    }
+    if (configuration.weeklyLimit === undefined && type === 'WEEKLY_BUDGET') {
+      issues.push('weeklyLimit is required for weekly budget policies');
+    }
+    if (configuration.monthlyLimit === undefined && type === 'MONTHLY_BUDGET') {
+      issues.push('monthlyLimit is required for monthly budget policies');
+    }
+  }
+
+  if (type === 'TIME_WINDOW' && configuration.timeWindow === undefined) {
+    issues.push('timeWindow is required for time-window policies');
+  }
+
+  return issues;
+}
+
+/**
+ * Check if a policy rule is structurally valid (basic checks only).
+ *
+ * Performs minimal validation: checks that required fields exist
+ * and basic format rules are met. Does not perform comprehensive
+ * semantic validation.
+ *
+ * @param draft The policy draft to check.
+ * @returns `true` if the rule passes structural validation, `false` otherwise.
+ */
+export function isValidPolicyRuleStructural(
+  draft: PolicyDraftCandidate,
+): boolean {
+  try {
+    // Quick structural checks only
+    if (typeof draft.name !== 'string' || draft.name.trim() === '') return false;
+    if (draft.type !== undefined && draft.configuration) {
+      const issues = validateMinimalPolicyConfig(draft.type, draft.configuration);
+      if (issues.length > 0) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}

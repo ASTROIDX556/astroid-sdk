@@ -72,19 +72,39 @@ export function useUpdateBudget(
   });
 }
 
+/** Variables for the `useAllocateBudget` mutation. */
+export interface AllocateBudgetMutationData {
+  /** The budget that was adjusted. */
+  budget: Budget;
+  /** The adjustment response from the server. */
+  adjustment: BudgetAdjustmentResponse;
+}
+
 /** Request a dynamic budget allocation adjustment. */
 export function useAllocateBudget(
-  options?: Omit<UseMutationOptions<BudgetAdjustmentResponse, Error, AllocateBudgetVariables>, 'mutationFn'>,
-): UseMutationResult<BudgetAdjustmentResponse, Error, AllocateBudgetVariables> {
+  options?: Omit<
+    UseMutationOptions<AllocateBudgetMutationData, Error, AllocateBudgetVariables>,
+    'mutationFn'
+  >,
+): UseMutationResult<AllocateBudgetMutationData, Error, AllocateBudgetVariables> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
+
   return useMutation({
     ...options,
-    mutationFn: ({ budgetId, amount, justification }) =>
-      astroid.budgets.requestAdjustment(budgetId, amount, justification),
+    mutationFn: async ({ budgetId, amount, justification }) => {
+      const response = await astroid.budgets.requestAdjustment(budgetId, amount, justification);
+      return {
+        budget: response,
+        adjustment: response,
+      };
+    },
     onSuccess: async (data, variables, context) => {
       await invalidateBudgetMutations(queryClient, variables.budgetId);
       if (options?.onSuccess) await options.onSuccess(data, variables, context);
+    },
+    onError: (error, variables, context) => {
+      if (options?.onError) options.onError(error, variables, context);
     },
   });
 }

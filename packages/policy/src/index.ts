@@ -704,3 +704,10 @@ export {
   type PolicySimulationHistoryParams,
   type PolicySimulationHistoryResponse,
 } from './history.js';
+
+// Policy rule validation helpers (issue #610)
+export {
+  validatePolicyRuleDraft,
+  validateMinimalPolicyConfig,
+  isValidPolicyRuleStructural,
+} from './validation.js';
