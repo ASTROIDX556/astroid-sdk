@@ -103,8 +103,6 @@ function normalizeViolatedRule(entry: unknown): ViolatedPolicyRule | null {
       entry.policyType,
       entry.policy_type,
     ) ?? 'POLICY_RULE';
-    ) ??
-    'POLICY_RULE';
 
   const message =
     firstString(entry.message, entry.explanation, entry.reason, entry.detail, entry.description) ??
@@ -214,6 +212,8 @@ export function parseSimulationResult(raw: unknown): SimulationResultSummary {
   } else {
     passed = passed ?? allowed ?? false;
     allowed = allowed ?? passed;
+  }
+
   // Explicit negative flags take precedence over conservative defaults.
   if (failed === true || denied === true) {
     passed = false;

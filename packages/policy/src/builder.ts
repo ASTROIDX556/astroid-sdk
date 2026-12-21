@@ -724,9 +724,6 @@ export class PolicyRuleBuilder {
     return this.allowAsset(...assets);
   }
 
-  /** Restrict transfers to one asset. Alias of {@link allowAsset}. */
-  restrictAsset(asset: string): PolicyRuleBuilder {
-    return this.allowAsset(asset);
   /** Restrict transfers to one or more assets. Alias of {@link allowAsset}. */
   restrictAsset(...assets: string[]): PolicyRuleBuilder {
     return this.allowAsset(...assets);
