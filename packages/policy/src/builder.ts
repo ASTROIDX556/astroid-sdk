@@ -63,9 +63,13 @@ export interface PolicyValidationIssue {
 }
 
 /** Result of {@link PolicyRuleBuilder.validate}. */
-export type PolicyRuleValidationResult =
-  | { readonly valid: true; readonly issues: readonly PolicyValidationIssue[] }
-  | { readonly valid: false; readonly issues: readonly PolicyValidationIssue[] };
+export interface PolicyRuleValidationResult {
+  readonly valid: boolean;
+  readonly issues: readonly PolicyValidationIssue[];
+  /** Array-like helpers for compatibility with existing validation callers. */
+  some(predicate: (issue: PolicyValidationIssue) => unknown): boolean;
+  map<T>(transform: (issue: PolicyValidationIssue) => T): T[];
+}
 
 /** Result of {@link PolicyRuleBuilder.safeBuild}. */
 export type PolicyRuleBuildResult =
@@ -714,6 +718,16 @@ export class PolicyRuleBuilder {
     return this.allowAsset(...assets);
   }
 
+  /** Restrict transfers to one or more assets. Alias of {@link allowAsset}. */
+  restrictAsset(...assets: string[]): PolicyRuleBuilder {
+    return this.allowAsset(...assets);
+  }
+
+  /** Restrict transfers to several assets. Alias of {@link allowAssets}. */
+  restrictAssets(...assets: string[]): PolicyRuleBuilder {
+    return this.allowAssets(...assets);
+  }
+
   /** Block one or more assets. */
   denyAsset(...assets: string[]): PolicyRuleBuilder {
     if (assets.length === 0) return this.fork({});
@@ -808,6 +822,11 @@ export class PolicyRuleBuilder {
     return this.fork({ configuration });
   }
 
+  /** Alias of {@link requireApproval}. */
+  requiresApproval(required: boolean = true, requiredSignatures?: number): PolicyRuleBuilder {
+    return this.requireApproval(required, requiredSignatures);
+  }
+
   /**
    * Set the signing-weight threshold required for approval.
    *
@@ -863,7 +882,26 @@ export class PolicyRuleBuilder {
    */
   validate(): PolicyRuleValidationResult {
     const issues = collectValidationIssues(this.toCandidate());
-    return issues.length === 0 ? { valid: true, issues: [] } : { valid: false, issues };
+    if (issues.length === 0) {
+      const result = [] as unknown as PolicyRuleValidationResult;
+      Object.defineProperties(result, {
+        valid: { value: true, enumerable: false },
+        issues: { value: [], enumerable: false },
+      });
+      return result;
+    }
+    const result: PolicyRuleValidationResult = {
+      valid: false,
+      issues,
+      some: (predicate) => issues.some(predicate),
+      map: (transform) => issues.map(transform),
+    };
+    return result;
+  }
+
+  /** Whether the accumulated rule is currently valid. */
+  isValid(): boolean {
+    return this.validate().valid;
   }
 
   /**
