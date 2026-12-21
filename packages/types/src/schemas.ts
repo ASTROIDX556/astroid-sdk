@@ -30,6 +30,7 @@ import type {
   UpdateAgentDto,
 } from './agent.js';
 import { POLICY_REASON_CODE_VALUES } from './policy.js';
+import type { TransactionSimulationRequest } from './transaction-simulation.js';
 
 /* -------------------------------------------------------------------------- */
 /* Enum schemas                                                                */
@@ -1077,4 +1078,75 @@ export function validatePolicySimulationEvaluation(
   value: unknown,
 ): ValidationResult<z.infer<typeof PolicySimulationEvaluationSchema>> {
   return validate(PolicySimulationEvaluationSchema, value);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Transaction simulation request schemas                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Zod schema for the payload sent to `POST /transactions/simulate`.
+ *
+ * The schema validates the request fields before the transaction package sends
+ * them to the HTTP client. Envelope decoding is left to the transaction package
+ * because `@astroid/types` intentionally has no `@stellar/stellar-base`
+ * dependency.
+ *
+ * @example
+ * ```ts
+ * const result = TransactionSimulationRequestSchema.safeParse(payload);
+ * if (!result.success) console.error(result.error.issues);
+ * ```
+ */
+export const TransactionSimulationRequestSchema: z.ZodType<TransactionSimulationRequest> = z.object({
+  transactionXdr: z
+    .string()
+    .trim()
+    .min(1, 'transactionXdr is required and must be a non-blank string'),
+  networkPassphrase: z
+    .string()
+    .trim()
+    .min(1, 'networkPassphrase must be a non-blank string when provided')
+    .optional(),
+  walletId: z.string().trim().min(1, 'walletId must be a non-blank string when provided').optional(),
+  agentId: z.string().trim().min(1, 'agentId must be a non-blank string when provided').optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+});
+
+/** Inferred input type for {@link TransactionSimulationRequestSchema}. */
+export type TransactionSimulationRequestInput = z.infer<typeof TransactionSimulationRequestSchema>;
+
+/**
+ * Validate a transaction simulation request without throwing.
+ *
+ * @param value The untrusted simulation request payload.
+ * @returns A discriminated result with the parsed request or a Zod error.
+ *
+ * @example
+ * ```ts
+ * const result = validateTransactionSimulationRequest({ transactionXdr: 'AAAA…' });
+ * if (!result.success) console.error(result.error.issues[0]?.path);
+ * ```
+ */
+export function validateTransactionSimulationRequest(
+  value: unknown,
+): ValidationResult<TransactionSimulationRequest> {
+  return validate(TransactionSimulationRequestSchema, value);
+}
+
+/**
+ * Validate and return a transaction simulation request.
+ *
+ * @param value The untrusted simulation request payload.
+ * @returns The parsed simulation request.
+ * @throws {z.ZodError} With a descriptive issue path when a field is invalid.
+ *
+ * @example
+ * ```ts
+ * const request = parseTransactionSimulationRequest({ transactionXdr: 'AAAA…' });
+ * console.log(request.transactionXdr);
+ * ```
+ */
+export function parseTransactionSimulationRequest(value: unknown): TransactionSimulationRequest {
+  return TransactionSimulationRequestSchema.parse(value);
 }
