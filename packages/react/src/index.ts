@@ -27,6 +27,8 @@ export {
   useArchiveAgent,
   useDeleteAgent,
   useAgentMutations,
+  useCreateAgentMutation,
+  useUpdateAgentMutation,
   type UseAgentMutationsResult,
   useSimulatePolicy,
   type WalletMutationVariables,
