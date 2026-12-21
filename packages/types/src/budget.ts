@@ -20,10 +20,13 @@
  * ```
  */
 
+import { z } from 'zod';
+
 import type { DecimalString, IsoDateTime } from './entities.js';
 import type { Budget } from './entities.js';
 import type { BudgetPeriod } from './enums.js';
 import type { PaginationParams } from './common.js';
+import { DecimalAmountStringSchema, IsoDateTimeSchema, StellarPublicKeySchema } from './schemas.js';
 
 /**
  * Minimal budget DTO used for client-side utilization checks.
@@ -477,4 +480,180 @@ export interface BudgetAdjustmentResponse {
   rejectionReason?: string;
   createdAt: IsoDateTime;
   updatedAt?: IsoDateTime;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Runtime validation schemas                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Utilization percentage accepted by a threshold: a finite number from `1` to
+ * `100`, inclusive.
+ */
+export const BudgetThresholdPercentSchema = z
+  .number()
+  .finite('thresholdPercent must be a finite number')
+  .min(1, 'thresholdPercent must be at least 1')
+  .max(100, 'thresholdPercent must be at most 100');
+
+/** Health of a budget's allocation, as a Zod enum. */
+export const BudgetAllocationStateSchema = z.enum([
+  'healthy',
+  'warning',
+  'critical',
+  'exhausted',
+]);
+
+/**
+ * A single budget threshold object.
+ *
+ * `thresholdPercent` is the utilization percentage at which the threshold
+ * fires. Unknown keys are rejected so a typo in a caller payload is a clear
+ * validation error instead of a silently ignored field.
+ */
+export const BudgetThresholdSchema = z
+  .object({
+    /** Optional id of the stored threshold. */
+    id: z.string().trim().min(1).optional(),
+    /** Optional budget the threshold belongs to. */
+    budgetId: z.string().trim().min(1).optional(),
+    /** Utilization percentage (`1`–`100`) at which the threshold fires. */
+    thresholdPercent: BudgetThresholdPercentSchema,
+    /** Optional human-readable label. */
+    label: z.string().trim().min(1).max(64).optional(),
+    /** Whether the threshold is active. Defaults to `true` server-side. */
+    enabled: z.boolean().optional(),
+  })
+  .strict();
+
+/** A validated budget threshold object. Inferred from {@link BudgetThresholdSchema}. */
+export type BudgetThreshold = z.infer<typeof BudgetThresholdSchema>;
+
+/**
+ * A utilization warning emitted when a budget crosses a configured threshold.
+ *
+ * Money fields use decimal strings (never floats), `percent` is the utilization
+ * percentage at the time of the warning, and `agentAddress` — when present —
+ * must be a Stellar public key.
+ */
+export const BudgetUtilizationWarningSchema = z
+  .object({
+    /** The budget that crossed the threshold. */
+    budgetId: z.string().trim().min(1, 'budgetId is required'),
+    /** Optional human-readable budget name. */
+    budgetName: z.string().trim().min(1).optional(),
+    /** The threshold percentage that was crossed (`1`–`100`). */
+    thresholdPercent: BudgetThresholdPercentSchema,
+    /** Utilization as a fraction, e.g. `0.82`. */
+    utilization: z.number().finite().nonnegative(),
+    /** Utilization as a percentage, e.g. `82`. */
+    percent: z.number().finite().nonnegative(),
+    /** Bucketed health at the time of the warning. */
+    state: BudgetAllocationStateSchema,
+    /** Configured limit for the active window (decimal string). */
+    limit: DecimalAmountStringSchema,
+    /** Amount spent in the active window (decimal string). */
+    spent: DecimalAmountStringSchema,
+    /** Headroom left (decimal string). */
+    remaining: DecimalAmountStringSchema,
+    /** Currency the amounts are denominated in. */
+    currency: z.string().trim().min(1).optional(),
+    /** Optional Stellar public key of the agent that owns the budget. */
+    agentAddress: StellarPublicKeySchema.optional(),
+    /** Human-readable warning message. */
+    message: z.string().trim().min(1, 'message is required'),
+    /** When the warning was produced (ISO-8601 UTC). */
+    occurredAt: IsoDateTimeSchema,
+  })
+  .strict();
+
+/**
+ * A validated budget utilization warning. Inferred from
+ * {@link BudgetUtilizationWarningSchema}.
+ */
+export type BudgetUtilizationWarning = z.infer<typeof BudgetUtilizationWarningSchema>;
+
+/** Event names for budget threshold notifications. */
+export const BUDGET_EVENT_NAMES = Object.freeze([
+  'budget.warning',
+  'budget.threshold_reached',
+  'budget.exceeded',
+] as const);
+
+/** Union of the supported budget event names. */
+export type BudgetEventName = (typeof BUDGET_EVENT_NAMES)[number];
+
+/**
+ * A budget threshold event payload, as delivered to clients.
+ *
+ * Discriminated by `event`; amount fields are decimal strings and
+ * `agentAddress` must be a Stellar public key when supplied.
+ */
+export const BudgetEventDtoSchema = z
+  .object({
+    /** Unique event id. */
+    id: z.string().trim().min(1, 'id is required'),
+    /** Event name. */
+    event: z.enum(BUDGET_EVENT_NAMES),
+    /** The budget the event belongs to. */
+    budgetId: z.string().trim().min(1, 'budgetId is required'),
+    /** Optional organization id. */
+    organizationId: z.string().trim().min(1).optional(),
+    /** The threshold percentage that was crossed (`1`–`100`). */
+    thresholdPercent: BudgetThresholdPercentSchema,
+    /** Utilization as a fraction, e.g. `0.82`. */
+    utilization: z.number().finite().nonnegative(),
+    /** Utilization as a percentage, e.g. `82`. */
+    percent: z.number().finite().nonnegative(),
+    /** Bucketed health at the time of the event. */
+    state: BudgetAllocationStateSchema,
+    /** Configured limit for the active window (decimal string). */
+    limit: DecimalAmountStringSchema.optional(),
+    /** Amount spent in the active window (decimal string). */
+    spent: DecimalAmountStringSchema.optional(),
+    /** Headroom left (decimal string). */
+    remaining: DecimalAmountStringSchema.optional(),
+    /** Currency the amounts are denominated in. */
+    currency: z.string().trim().min(1).optional(),
+    /** Optional Stellar public key of the agent that owns the budget. */
+    agentAddress: StellarPublicKeySchema.optional(),
+    /** When the event occurred (ISO-8601 UTC). */
+    occurredAt: IsoDateTimeSchema,
+    /** Optional event metadata. */
+    metadata: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict();
+
+/** A validated budget event payload. Inferred from {@link BudgetEventDtoSchema}. */
+export type BudgetEventDto = z.infer<typeof BudgetEventDtoSchema>;
+
+/**
+ * Parse a budget threshold object, throwing a descriptive Zod error when the
+ * payload is invalid.
+ *
+ * @throws {z.ZodError} When the payload does not match {@link BudgetThresholdSchema}.
+ */
+export function parseBudgetThreshold(value: unknown): BudgetThreshold {
+  return BudgetThresholdSchema.parse(value);
+}
+
+/**
+ * Parse a budget utilization warning, throwing a descriptive Zod error when
+ * the payload is invalid.
+ *
+ * @throws {z.ZodError} When the payload does not match
+ *   {@link BudgetUtilizationWarningSchema}.
+ */
+export function parseBudgetUtilizationWarning(value: unknown): BudgetUtilizationWarning {
+  return BudgetUtilizationWarningSchema.parse(value);
+}
+
+/**
+ * Parse a budget event payload, throwing a descriptive Zod error when the
+ * payload is invalid.
+ *
+ * @throws {z.ZodError} When the payload does not match {@link BudgetEventDtoSchema}.
+ */
+export function parseBudgetEventDto(value: unknown): BudgetEventDto {
+  return BudgetEventDtoSchema.parse(value);
 }
