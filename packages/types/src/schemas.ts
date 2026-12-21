@@ -666,8 +666,7 @@ export const SimulatePolicyInputSchema = z.object({
  * accepted at one SDK boundary is accepted at the others. The base-32 alphabet
  * excludes `0`, `1`, `8` and `9`, which are not valid StrKey characters.
  */
-export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{51}$/;
-export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7](?:[A-Z2-7]{50}|[A-Z2-7]{54})$/;
+export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{55}$/;
 
 /**
  * Non-negative decimal amount, e.g. `"0"`, `"500"` or `"1000.00"`.

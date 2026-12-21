@@ -104,15 +104,6 @@ export function isWalletId(value: unknown): value is WalletId {
 }
 
 export function isPolicyId(value: unknown): value is PolicyId {
-  return typeof value === 'string' && /^pol_[a-zA-Z0-9_-]*$/.test(value);
-}
-
-export function isBudgetId(value: unknown): value is BudgetId {
-  return typeof value === 'string' && /^bdt_[a-zA-Z0-9_-]*$/.test(value);
-  return typeof value === 'string' && /^(?:wal_|w_)[a-zA-Z0-9_-]+$/.test(value);
-}
-
-export function isPolicyId(value: unknown): value is PolicyId {
   return typeof value === 'string' && /^pol_[a-zA-Z0-9_-]+$/.test(value);
 }
 
