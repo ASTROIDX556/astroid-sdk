@@ -101,6 +101,8 @@ export interface AstroidClientConfig extends CoreClientConfig {
   baseDelay?: number;
   /** Base backoff delay in ms before the first retry (alias for `minTimeout` / `retry.baseDelayMs`). */
   baseDelayMs?: number;
+  /** Base backoff delay in ms before the first retry (alias for `baseDelayMs` / `retry.initialDelayMs`). */
+  initialDelayMs?: number;
   /**
    * Maximum backoff delay in ms for any single retry (shorthand for
    * `retry.maxDelayMs`).
@@ -770,6 +772,7 @@ function normalizeConfig(config: AstroidClientConfig): CoreClientConfig {
     minTimeout,
     baseDelay,
     baseDelayMs: customBaseDelayMs,
+    initialDelayMs,
     maxTimeout,
     maxDelay,
     maxDelayMs: customMaxDelayMs,
@@ -788,7 +791,8 @@ function normalizeConfig(config: AstroidClientConfig): CoreClientConfig {
   const shorthand: RetryOptions = {};
   const resolvedRetries = retries ?? maxRetries;
   if (resolvedRetries !== undefined) shorthand.maxRetries = resolvedRetries;
-  const resolvedBaseDelay = minTimeout ?? baseDelay ?? customBaseDelayMs ?? retryDelay;
+  const resolvedBaseDelay =
+    minTimeout ?? baseDelay ?? customBaseDelayMs ?? initialDelayMs ?? retryDelay;
   if (resolvedBaseDelay !== undefined) shorthand.baseDelayMs = resolvedBaseDelay;
   const resolvedMaxDelay = maxTimeout ?? maxDelay ?? customMaxDelayMs;
   if (resolvedMaxDelay !== undefined) shorthand.maxDelayMs = resolvedMaxDelay;

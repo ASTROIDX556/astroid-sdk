@@ -77,6 +77,8 @@ export interface RetryOptions {
   baseDelayMs?: number;
   /** Alias for baseDelayMs. */
   baseDelay?: number;
+  /** Alias for baseDelayMs. */
+  initialDelayMs?: number;
   /** Upper bound for a single backoff delay in ms. Default 8000. */
   maxDelayMs?: number;
   /** Alias for maxDelayMs. */
@@ -300,7 +302,11 @@ export function resolveConfig(config: AstroidClientConfig): ResolvedConfig {
     retry = {
       ...DEFAULT_RETRY,
       ...retryObj,
-      baseDelayMs: retryObj.baseDelayMs ?? retryObj.baseDelay ?? DEFAULT_RETRY.baseDelayMs,
+      baseDelayMs:
+        retryObj.baseDelayMs ??
+        retryObj.initialDelayMs ??
+        retryObj.baseDelay ??
+        DEFAULT_RETRY.baseDelayMs,
       maxDelayMs: retryObj.maxDelayMs ?? retryObj.maxDelay ?? DEFAULT_RETRY.maxDelayMs,
     };
   }
