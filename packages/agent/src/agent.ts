@@ -183,6 +183,7 @@ export class AgentResource extends Resource {
     params: AgentListOptions = {},
     options?: RequestOptionsExtras,
   ): Promise<Paginated<Agent>> {
+    assertValidAgentQueryParams(params);
     const query = sanitizeListAgentsParams(params);
     assertValidAgentQueryParams(query);
     return this.listData<Agent>('/agents', serializeAgentQuery(query), options);
