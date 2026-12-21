@@ -1,5 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { queryKeys, useAstroidClient } from '../hooks.js';
+import { queryKeys } from '../query-keys.js';
+import { useAstroidClient } from '../hooks.js';
 import type { BudgetListParams } from '@astroid/client';
 import type { Budget, Paginated } from '@astroid/types';
 
@@ -14,7 +15,11 @@ export {
   type UseCreateBudgetOptions,
   type UseCreateBudgetResult,
 } from './useCreateBudget.js';
-export { useUpdateBudget, type UpdateBudgetVariables } from './useUpdateBudget.js';
+export {
+  useUpdateBudget,
+  useUpdateBudgetMutation,
+  type UpdateBudgetVariables,
+} from './useUpdateBudget.js';
 export { useRevokeBudget, type RevokeBudgetOptions } from './useRevokeBudget.js';
 export {
   useBudgetAlerts,

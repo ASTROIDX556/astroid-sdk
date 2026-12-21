@@ -5,7 +5,8 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { queryKeys, useAstroidClient } from '../hooks.js';
+import { queryKeys } from '../query-keys.js';
+import { useAstroidClient } from '../hooks.js';
 import { walletBalancesKeys } from './useWalletBalances.js';
 import { walletBalanceKeys } from './useWalletBalance.js';
 import type {

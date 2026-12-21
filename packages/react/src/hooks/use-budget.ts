@@ -4,10 +4,12 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { queryKeys, useAstroidClient } from '../hooks.js';
+import { queryKeys } from '../query-keys.js';
+import { useAstroidClient } from '../hooks.js';
 import {
   useUpdateBudgetThreshold as useUpdateBudgetThresholdMutation,
   type UpdateBudgetThresholdMutationVariables,
+  type UpdateBudgetThresholdMutationContext,
 } from './use-budget-mutations.js';
 import type {
   Budget,
@@ -358,7 +360,12 @@ export {
 
 /** Options accepted by {@link useUpdateBudgetThreshold}. */
 export type UseUpdateBudgetThresholdOptions = Omit<
-  UseMutationOptions<BudgetAlert, Error, UpdateBudgetThresholdMutationVariables>,
+  UseMutationOptions<
+    BudgetAlert,
+    Error,
+    UpdateBudgetThresholdMutationVariables,
+    UpdateBudgetThresholdMutationContext
+  >,
   'mutationFn'
 >;
 
@@ -387,7 +394,8 @@ export function useUpdateBudgetThreshold(
 ): UseMutationResult<
   BudgetAlert,
   Error,
-  UpdateBudgetThresholdMutationVariables
+  UpdateBudgetThresholdMutationVariables,
+  UpdateBudgetThresholdMutationContext
 > {
   return useUpdateBudgetThresholdMutation(options);
 }

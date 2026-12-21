@@ -17,7 +17,7 @@ function createWrapper(client: Astroid, queryClient: QueryClient) {
 }
 
 describe('useRevokeBudget', () => {
-  it('deletes a budget and invalidates budget caches', async () => {
+  it('deletes a budget and invalidates budget and agent-budget caches', async () => {
     const client = new Astroid({ apiKey: 'sk_test_budgets', baseUrl: 'https://api.test' });
     const deleteSpy = vi.spyOn(client.budgets, 'delete').mockResolvedValue(undefined);
     const queryClient = new QueryClient();

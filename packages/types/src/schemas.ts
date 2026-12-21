@@ -246,6 +246,12 @@ export const AgentSchema = z.object({
  */
 export type InferredAgent = z.infer<typeof AgentSchema>;
 
+/** Runtime validator for an agent entity returned by an API response. */
+export const AgentResponseSchema = AgentSchema;
+
+/** Inferred TypeScript type for {@link AgentResponseSchema}. */
+export type AgentResponse = z.infer<typeof AgentResponseSchema>;
+
 /** Wallet entity. */
 export const WalletSchema = z.object({
   id: z.string(),
@@ -467,6 +473,28 @@ export const PolicySimulationEvaluationSchema = z.object({
   explanation: z.string(),
 });
 
+/** Budget alert subscription entity. */
+export const BudgetAlertSchema = z.object({
+  id: z.string(),
+  budgetId: z.string(),
+  organizationId: z.string(),
+  /** Utilization percentage (`1`–`1000`) at which the alert fires. */
+  thresholdPercent: z.number(),
+  /** Where the notification is delivered. */
+  channel: z.enum(['EMAIL', 'WEBHOOK', 'SLACK', 'DASHBOARD']),
+  /** Channel-specific destination: a URL for `WEBHOOK`, an email address for
+   * `EMAIL`, a channel id for `SLACK`. Ignored for `DASHBOARD`. */
+  target: z.string(),
+  /** Current status. */
+  status: z.enum(['ACTIVE', 'PAUSED', 'TRIGGERED']),
+  /** Whether the alert re-arms after the budget period resets. */
+  recurring: z.boolean(),
+  /** Last time this alert fired, if ever. */
+  lastTriggeredAt: z.string().nullish(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
 /** Budget entity. */
 export const BudgetSchema = z.object({
   id: z.string(),
@@ -489,6 +517,9 @@ export const BudgetSchema = z.object({
 
 /** The TypeScript type inferred from {@link BudgetSchema} (issue #265). */
 export type InferredBudget = z.infer<typeof BudgetSchema>;
+
+/** The TypeScript type inferred from {@link BudgetAlertSchema} (issue #659). */
+export type InferredBudgetAlert = z.infer<typeof BudgetAlertSchema>;
 
 /** Budget history entry. */
 export const BudgetHistoryEntrySchema = z.object({
@@ -661,7 +692,7 @@ export const SimulatePolicyInputSchema = z.object({
  * accepted at one SDK boundary is accepted at the others. The base-32 alphabet
  * excludes `0`, `1`, `8` and `9`, which are not valid StrKey characters.
  */
-export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{55}$/;
+export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7](?:[A-Z2-7]{50}|[A-Z2-7]{54})$/;
 
 /**
  * Non-negative decimal amount, e.g. `"0"`, `"500"` or `"1000.00"`.
@@ -687,7 +718,7 @@ function isNonBlankString(value: unknown): value is string {
 export const StellarPublicKeySchema = z
   .string()
   .refine((value) => STELLAR_PUBLIC_KEY_PATTERN.test(value.trim()), {
-    message: 'Expected a Stellar public key starting with "G" and 56 characters long',
+    message: 'Expected a Stellar public key starting with "G" (52 or 56 characters)',
   });
 
 /** A non-negative decimal amount string (e.g. `"1000.00"`). */
@@ -732,7 +763,7 @@ export const AgentMetadataSchema: z.ZodType<AgentMetadata> = z
       ctx.addIssue({
         code: 'custom',
         path: ['stellarAddress'],
-        message: 'Expected "stellarAddress" to be a Stellar public key (G…, 56 characters)',
+        message: 'Expected "stellarAddress" to be a Stellar public key (G…, 52 or 56 characters)',
       });
     }
   });
@@ -844,24 +875,19 @@ export const UpdateAgentDtoSchema: z.ZodType<UpdateAgentDto> = z
     message: `At least one of ${UPDATE_AGENT_DTO_FIELDS.join(', ')} must be provided`,
   });
 
-/** Strict runtime schema for agent list and pagination parameters. */
-export const ListAgentsParamsSchema: z.ZodType<ListAgentsParams> = z
-  .object({
-    page: z.number().int().min(1).optional(),
-    limit: z.number().int().min(1).max(200).optional(),
-    cursor: z.string().trim().min(1).optional(),
-    order: z.enum(['asc', 'desc']).optional(),
-    status: AgentStatusSchema.optional(),
-    role: AgentRoleSchema.optional(),
-    tag: z.string().trim().min(1).optional(),
-    search: z.string().trim().min(1).optional(),
-    from: IsoDateTimeSchema.optional(),
-    to: IsoDateTimeSchema.optional(),
-  })
-  .strict()
-  .refine((value) => !(value.page !== undefined && value.cursor !== undefined), {
-    message: 'Pass either page or cursor, not both',
-  });
+/** Strict schema for {@link ListAgentsParams} query filters. */
+export const ListAgentsParamsSchema: z.ZodType<ListAgentsParams> = z.object({
+  page: z.number().int().positive().optional(),
+  limit: z.number().int().positive().max(100).optional(),
+  cursor: z.string().min(1).optional(),
+  order: z.enum(['asc', 'desc']).optional(),
+  status: AgentStatusSchema.optional(),
+  role: AgentRoleSchema.optional(),
+  tag: z.string().min(1).optional(),
+  search: z.string().min(1).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+});
 
 /**
  * Non-throwing type guard for {@link CreateAgentDto}.
@@ -1128,4 +1154,238 @@ export function validateTransactionSimulationRequest(
  */
 export function parseTransactionSimulationRequest(value: unknown): TransactionSimulationRequest {
   return TransactionSimulationRequestSchema.parse(value);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Transaction simulation response schemas                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Zod schema for the ledger-side execution status returned by transaction
+ * simulation endpoints.
+ */
+export const TransactionSimulationStatusSchema = z.enum([
+  'success',
+  'failed',
+  'fee_bump_required',
+  'policy_violation',
+]);
+
+/** Inferred status type from {@link TransactionSimulationStatusSchema}. */
+export type ValidatedTransactionSimulationStatus = z.infer<
+  typeof TransactionSimulationStatusSchema
+>;
+
+/**
+ * Zod schema for estimated Soroban/Stellar resource consumption returned by a
+ * simulation endpoint. All metrics are optional to support partial responses.
+ */
+export const TransactionResourceEstimateSchema = z
+  .object({
+    /** Estimated CPU instructions consumed. */
+    cpuInstructions: z.number().finite().nonnegative().optional(),
+    /** Estimated memory consumed, in bytes. */
+    memoryBytes: z.number().finite().nonnegative().optional(),
+    /** Total ledger read bytes. */
+    readBytes: z.number().finite().nonnegative().optional(),
+    /** Total ledger write bytes. */
+    writeBytes: z.number().finite().nonnegative().optional(),
+    /** Number of ledger read entries. */
+    readEntries: z.number().int().nonnegative().optional(),
+    /** Number of ledger write entries. */
+    writeEntries: z.number().int().nonnegative().optional(),
+    /** Soroban resource fee in stroops. */
+    resourceFee: z.number().finite().nonnegative().optional(),
+    /** Size of the transaction envelope in bytes. */
+    transactionSizeBytes: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+
+/** Inferred resource usage type from {@link TransactionResourceEstimateSchema}. */
+export type ValidatedTransactionResourceEstimate = z.infer<
+  typeof TransactionResourceEstimateSchema
+>;
+
+/**
+ * Zod schema for diagnostic details attached to a transaction simulation
+ * response. All fields are optional to accommodate partial diagnostic payloads.
+ */
+export const TransactionSimulationDiagnosticsSchema = z
+  .object({
+    /** Transaction-level Stellar result code (e.g. `tx_failed`). */
+    stellarCode: z.string().trim().min(1).optional(),
+    /** First failing operation result code. */
+    operationCode: z.string().trim().min(1).optional(),
+    /** Per-operation Stellar result codes. */
+    operationResultCodes: z.array(z.string().trim().min(1)).optional(),
+    /** Zero-based index of the first failing operation. */
+    failedOperationIndex: z.number().int().nonnegative().optional(),
+    /** Free-form failure detail from the API. */
+    detail: z.string().optional(),
+    /** Generic diagnostic error code. */
+    code: z.string().trim().min(1).optional(),
+    /** Generic diagnostic error message. */
+    message: z.string().optional(),
+    /** Operation diagnostic codes. */
+    operations: z.array(z.string().trim().min(1)).optional(),
+  })
+  .strict();
+
+/** Inferred diagnostics type from {@link TransactionSimulationDiagnosticsSchema}. */
+export type ValidatedTransactionSimulationDiagnostics = z.infer<
+  typeof TransactionSimulationDiagnosticsSchema
+>;
+
+/**
+ * Zod schema for a fee-bump recommendation returned by a simulation endpoint.
+ */
+export const TransactionFeeBumpSuggestionSchema = z
+  .object({
+    /** Whether a fee bump is required for network acceptance. */
+    required: z.boolean(),
+    /** Minimum total fee in stroops reported as required. */
+    suggestedFee: z.number().finite().nonnegative().optional(),
+    /** Per-operation base fee in stroops. */
+    suggestedBaseFee: z.number().finite().nonnegative().optional(),
+    /** Optional suggested fee source account public key. */
+    suggestedFeeSource: StellarPublicKeySchema.optional(),
+    /** Human-readable explanation for the fee bump recommendation. */
+    reason: z.string().optional(),
+  })
+  .strict();
+
+/** Inferred fee bump suggestion type from {@link TransactionFeeBumpSuggestionSchema}. */
+export type ValidatedTransactionFeeBumpSuggestion = z.infer<
+  typeof TransactionFeeBumpSuggestionSchema
+>;
+
+/**
+ * Zod schema for a policy violation reported during transaction simulation.
+ */
+export const TransactionSimulationPolicyViolationSchema = z
+  .object({
+    /** Identifier of the violated policy. */
+    policyId: z.string().trim().min(1, 'policyId is required'),
+    /** Optional human-readable policy name. */
+    policyName: z.string().trim().min(1).optional(),
+    /** Optional policy type identifier. */
+    policyType: z.string().trim().min(1).optional(),
+    /** Human-readable violation message. */
+    message: z.string().min(1, 'message is required'),
+    /** Optional machine-readable reason code. */
+    reasonCode: z.string().trim().min(1).optional(),
+    /** Optional configured policy limit. */
+    limit: z.union([z.number().finite(), z.string().min(1)]).optional(),
+    /** Optional observed transaction value. */
+    actual: z.union([z.number().finite(), z.string().min(1)]).optional(),
+  })
+  .strict();
+
+/** Inferred policy violation type from {@link TransactionSimulationPolicyViolationSchema}. */
+export type ValidatedTransactionSimulationPolicyViolation = z.infer<
+  typeof TransactionSimulationPolicyViolationSchema
+>;
+
+/**
+ * Zod schema for the policy compliance summary returned in a simulation
+ * response.
+ */
+export const TransactionSimulationPolicyComplianceSchema = z
+  .object({
+    /** Whether the transaction satisfies all active policies. */
+    compliant: z.boolean(),
+    /** Individual policy rule violations when `compliant` is `false`. */
+    violations: z
+      .array(
+        z
+          .object({
+            rule: z.string().trim().min(1, 'rule is required'),
+            message: z.string().min(1, 'message is required'),
+          })
+          .strict(),
+      )
+      .optional(),
+  })
+  .strict();
+
+/** Inferred policy compliance type from {@link TransactionSimulationPolicyComplianceSchema}. */
+export type ValidatedTransactionSimulationPolicyCompliance = z.infer<
+  typeof TransactionSimulationPolicyComplianceSchema
+>;
+
+/** Non-negative fee value expressed as a decimal string or finite number. */
+const SimulationFeeValueSchema = z.union([
+  DecimalAmountStringSchema,
+  z.number().finite().nonnegative(),
+]);
+
+/**
+ * Zod schema for responses returned by `POST /transactions/simulate`.
+ *
+ * Strictly validates field types while allowing partial responses and omitted
+ * optional fee parameters so both minimal and full simulation payloads pass
+ * runtime validation cleanly.
+ */
+export const TransactionSimulationResponseSchema = z
+  .object({
+    /** Whether the transaction simulation succeeded. */
+    success: z.boolean(),
+    /** Ledger-side execution status, when provided. */
+    status: TransactionSimulationStatusSchema.optional(),
+    /** Estimated or charged fee in stroops (optional for partial responses). */
+    feeCharged: SimulationFeeValueSchema.optional(),
+    /** Recommended fee estimate in stroops, when provided. */
+    estimatedFee: SimulationFeeValueSchema.optional(),
+    /** Base fee in stroops, when provided. */
+    baseFee: z.number().finite().nonnegative().optional(),
+    /** Base64-encoded Stellar TransactionResult XDR, when returned. */
+    resultXdr: z.string().trim().min(1).optional(),
+    /** Structured failure diagnostics, when present. */
+    diagnostics: TransactionSimulationDiagnosticsSchema.optional(),
+    /** Estimated on-chain resource usage, when present. */
+    resourceUsage: TransactionResourceEstimateSchema.optional(),
+    /** Fee-bump recommendation, when present. */
+    feeBumpSuggestion: TransactionFeeBumpSuggestionSchema.optional(),
+    /** Policy compliance evaluation summary, when present. */
+    policyCompliance: TransactionSimulationPolicyComplianceSchema.optional(),
+    /** Structured policy violations, when present. */
+    violations: z.array(TransactionSimulationPolicyViolationSchema).optional(),
+    /** Human-readable failure reasons, when present. */
+    failureReasons: z.array(z.string()).optional(),
+    /** Machine-readable failure code when `success` is `false`. */
+    errorCode: z.string().trim().min(1).optional(),
+    /** Human-readable failure message when `success` is `false`. */
+    errorMessage: z.string().optional(),
+    /** Optional raw backend metadata payload. */
+    data: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict();
+
+/**
+ * Validated transaction simulation response payload inferred from
+ * {@link TransactionSimulationResponseSchema}.
+ */
+export type TransactionSimulationResponse = z.infer<typeof TransactionSimulationResponseSchema>;
+
+/**
+ * Validate a transaction simulation response without throwing.
+ *
+ * @param value The untrusted simulation response payload.
+ * @returns A discriminated result with the parsed response or a Zod error.
+ */
+export function validateTransactionSimulationResponse(
+  value: unknown,
+): ValidationResult<TransactionSimulationResponse> {
+  return validate(TransactionSimulationResponseSchema, value);
+}
+
+/**
+ * Validate and return a transaction simulation response.
+ *
+ * @param value The untrusted simulation response payload.
+ * @returns The parsed simulation response.
+ * @throws {z.ZodError} When the payload fails schema validation.
+ */
+export function parseTransactionSimulationResponse(value: unknown): TransactionSimulationResponse {
+  return TransactionSimulationResponseSchema.parse(value);
 }

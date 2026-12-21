@@ -34,7 +34,8 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type { Agent, ListAgentsParams, Paginated } from '@astroid/types';
-import { queryKeys, useAstroidClient } from '../hooks.js';
+import { queryKeys } from '../query-keys.js';
+import { useAstroidClient } from '../hooks.js';
 
 /**
  * TanStack Query options accepted by {@link useAgents}.

@@ -1,4 +1,4 @@
-/** React mutation hook for revoking a budget. @module */
+/** React mutation hook for revoking (deleting) a budget. @module */
 
 import {
   useMutation,
@@ -16,10 +16,13 @@ export type RevokeBudgetOptions = Omit<
 >;
 
 /**
- * Revoke a budget and invalidate budget and agent-budget caches on settlement.
+ * Revoke a budget through the budget resource's delete endpoint.
  *
- * @param options Optional TanStack Query mutation callbacks and configuration.
- * @returns A mutation accepting a budget ID and resolving after deletion.
+ * On success, invalidates the budget and agent-budget caches so removed budget
+ * data is not retained by active views.
+ *
+ * @param options Optional TanStack Query mutation callbacks and settings.
+ * @returns A mutation accepting the budget ID and resolving when revocation completes.
  */
 export function useRevokeBudget(
   options?: RevokeBudgetOptions,
@@ -30,12 +33,12 @@ export function useRevokeBudget(
   return useMutation({
     ...options,
     mutationFn: (budgetId) => astroid.budgets.delete(budgetId),
-    onSettled: async (_data, _error, budgetId, context) => {
+    onSuccess: async (data, budgetId, context) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.budgets.all }),
         queryClient.invalidateQueries({ queryKey: agentBudgetKeys.root }),
       ]);
-      await options?.onSettled?.(_data, _error, budgetId, context);
+      await options?.onSuccess?.(data, budgetId, context);
     },
   });
 }
