@@ -35,6 +35,22 @@ describe('Issue #398 — Core HTTP client retry configuration options', () => {
     expect(client.http.config.retry?.jitter).toBe(false);
   });
 
+  it('accepts initialDelayMs as an alias for the base retry delay', () => {
+    const client = new Astroid({
+      apiKey: 'test-key',
+      initialDelayMs: 125,
+      maxRetries: 2,
+      maxDelayMs: 500,
+      backoffFactor: 3,
+      jitter: false,
+    });
+
+    expect(client.http.config.retry?.baseDelayMs).toBe(125);
+    expect(client.http.config.retry?.maxRetries).toBe(2);
+    expect(client.http.config.retry?.maxDelayMs).toBe(500);
+    expect(client.http.config.retry?.backoffFactor).toBe(3);
+  });
+
   it('retries transient 502, 503, and 504 gateway/server errors with exponential backoff', async () => {
     let callCount = 0;
     globalThis.fetch = vi.fn().mockImplementation(async () => {

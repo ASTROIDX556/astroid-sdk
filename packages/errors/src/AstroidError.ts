@@ -30,6 +30,7 @@ export {
   ApiRateLimitError,
   NetworkError,
   TransactionSimulationError,
+  StellarTransactionError,
   AstroidTimeoutError,
   InternalServerError,
   ServerError,
