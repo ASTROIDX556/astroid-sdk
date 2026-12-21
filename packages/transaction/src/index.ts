@@ -1,4 +1,5 @@
 export * from './builder.js';
+export * from './errors.js';
 export * from './asset-builder.js';
 export * from './multi-operation.js';
 export * from './feeBump.js';
@@ -31,6 +32,7 @@ export * from './submit.js';
 export * from './status.js';
 export * from './history.js';
 export * from './validation.js';
+export * from './schemas.js';
 export * from './validator.js';
 export * from './fee-estimation.js';
 export * from './fees.js';
@@ -43,4 +45,5 @@ export * from './policy-builders.js';
 export * from './policy-submitter.js';
 export * from './batch.js';
 export { TransactionsResource, TransactionResource, type ProposalListParams } from './resource.js';
+export * from './simulator.js';
 

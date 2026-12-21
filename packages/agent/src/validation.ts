@@ -38,13 +38,15 @@ import { AstroidValidationError } from './errors.js';
 /* -------------------------------------------------------------------------- */
 
 /**
- * Stellar public key format: `G` followed by 55 base-32 characters (56 total).
+ * Stellar public key format: `G` followed by 51 or 55 base-32 characters
+ * (52 or 56 total), matching the repository's agent DTO contract.
  *
  * This is a syntax check (prefix, length and alphabet); the CRC16 checksum is
  * verified server-side. It matches the check used by `@astroid/policy`'s
  * policy builder so client-side validation is consistent across packages.
  */
 const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{51}$/;
+const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7](?:[A-Z2-7]{50}|[A-Z2-7]{54})$/;
 
 /**
  * Non-negative decimal amount, e.g. `"0"`, `"500"` or `"1000.00"`.

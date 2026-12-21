@@ -92,6 +92,8 @@ function normalizeViolatedRule(entry: unknown): ViolatedPolicyRule | null {
   // Try to extract rule name from common fields
   const rule =
     firstString(
+      entry.policyType,
+      entry.policy_type,
       entry.rule,
       entry.ruleId,
       entry.ruleName,
@@ -101,6 +103,8 @@ function normalizeViolatedRule(entry: unknown): ViolatedPolicyRule | null {
       entry.policyType,
       entry.policy_type,
     ) ?? 'POLICY_RULE';
+    ) ??
+    'POLICY_RULE';
 
   const message =
     firstString(entry.message, entry.explanation, entry.reason, entry.detail, entry.description) ??
@@ -210,6 +214,15 @@ export function parseSimulationResult(raw: unknown): SimulationResultSummary {
   } else {
     passed = passed ?? allowed ?? false;
     allowed = allowed ?? passed;
+  // Explicit negative flags take precedence over conservative defaults.
+  if (failed === true || denied === true) {
+    passed = false;
+    allowed = false;
+  }
+
+  // If not explicitly set, derive from allowed/denied/passed
+  if (passed === undefined && allowed !== undefined) {
+    passed = allowed;
   }
 
   failed = failed ?? !passed;

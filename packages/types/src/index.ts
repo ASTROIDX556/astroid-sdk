@@ -63,6 +63,9 @@ export {
   type CreateAgentParams,
   type UpdateAgentParams,
   type ListAgentsParams,
+  type CreateAgentInput,
+  type UpdateAgentInput,
+  type ListAgentsQuery,
   type AgentTimestamp,
   AGENT_LIFECYCLE_EVENT_TYPE_VALUES,
   type AgentLifecycleEventType,
@@ -78,6 +81,13 @@ export {
   isAgentEntity,
   parseAgentEntity,
   normalizeCreateAgentDto,
+  AgentSchema,
+  CreateAgentDtoSchema,
+  UpdateAgentDtoSchema,
+  ListAgentsParamsSchema,
+  CreateAgentSchema,
+  UpdateAgentSchema,
+  ListAgentsSchema,
 } from './agent.js';
 
 export type AgentId = string & { readonly __brand: 'AgentId' };
@@ -99,6 +109,15 @@ export function isPolicyId(value: unknown): value is PolicyId {
 
 export function isBudgetId(value: unknown): value is BudgetId {
   return typeof value === 'string' && /^bdt_[a-zA-Z0-9_-]*$/.test(value);
+  return typeof value === 'string' && /^(?:wal_|w_)[a-zA-Z0-9_-]+$/.test(value);
+}
+
+export function isPolicyId(value: unknown): value is PolicyId {
+  return typeof value === 'string' && /^pol_[a-zA-Z0-9_-]+$/.test(value);
+}
+
+export function isBudgetId(value: unknown): value is BudgetId {
+  return typeof value === 'string' && /^(?:bud_|bdt_)[a-zA-Z0-9_-]+$/.test(value);
 }
 
 export function formatAgentId(id: string): AgentId {

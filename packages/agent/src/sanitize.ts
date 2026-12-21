@@ -114,8 +114,8 @@ const STRING_LIST_FILTERS = ['cursor', 'tag', 'search', 'from', 'to'] as const;
  *
  * Trims free-text filters (`search`, `tag`, `cursor`, `from`, `to`), removes
  * control characters from them, and drops any that end up blank — a blank
- * `search` would otherwise be sent as `search=` and match nothing. Numeric and
- * enum filters are left for validation to accept or reject.
+ * `search` would otherwise be sent as `search=` and match nothing. Limits are
+ * clamped to the supported range, and unsupported order values are omitted.
  *
  * @param params - The caller's list filters.
  * @returns A new params object; the input is not mutated.
@@ -128,6 +128,19 @@ const STRING_LIST_FILTERS = ['cursor', 'tag', 'search', 'from', 'to'] as const;
  */
 export function sanitizeListAgentsParams<T extends Partial<ListAgentsParams>>(params: T): T {
   const sanitized: Record<string, unknown> = { ...params };
+  if (sanitized['order'] !== 'asc' && sanitized['order'] !== 'desc') {
+    delete sanitized['order'];
+  }
+  if (sanitized['limit'] !== undefined) {
+    const limit = sanitized['limit'];
+    if (typeof limit === 'number') {
+      if (Number.isFinite(limit)) {
+        sanitized['limit'] = Math.min(200, Math.max(1, Math.floor(limit)));
+      } else {
+        delete sanitized['limit'];
+      }
+    }
+  }
   for (const key of STRING_LIST_FILTERS) {
     const value = sanitized[key];
     if (typeof value === 'string') {
@@ -138,6 +151,18 @@ export function sanitizeListAgentsParams<T extends Partial<ListAgentsParams>>(pa
         sanitized[key] = cleaned;
       }
     }
+  }
+  const limit = sanitized['limit'];
+  if (typeof limit === 'number') {
+    if (!Number.isFinite(limit)) {
+      delete sanitized['limit'];
+    } else {
+      sanitized['limit'] = Math.min(200, Math.max(1, Math.floor(limit)));
+    }
+  }
+  const order = sanitized['order'];
+  if (order !== undefined && order !== 'asc' && order !== 'desc') {
+    delete sanitized['order'];
   }
   for (const [key, value] of Object.entries(sanitized)) {
     if (value === undefined) delete sanitized[key];

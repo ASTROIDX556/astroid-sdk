@@ -390,6 +390,7 @@ export class SessionManager {
       }
     }
     if (!this.tokenStorage) return undefined;
+    if (!this.tokenStorage) return this.accessToken;
     if (this.accessToken !== undefined) return undefined;
     try {
       const token = await this.tokenStorage.getToken();
