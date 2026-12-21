@@ -128,6 +128,19 @@ const STRING_LIST_FILTERS = ['cursor', 'tag', 'search', 'from', 'to'] as const;
  */
 export function sanitizeListAgentsParams<T extends Partial<ListAgentsParams>>(params: T): T {
   const sanitized: Record<string, unknown> = { ...params };
+  if (sanitized['order'] !== 'asc' && sanitized['order'] !== 'desc') {
+    delete sanitized['order'];
+  }
+  if (sanitized['limit'] !== undefined) {
+    const limit = sanitized['limit'];
+    if (typeof limit === 'number') {
+      if (Number.isFinite(limit)) {
+        sanitized['limit'] = Math.min(200, Math.max(1, Math.floor(limit)));
+      } else {
+        delete sanitized['limit'];
+      }
+    }
+  }
   for (const key of STRING_LIST_FILTERS) {
     const value = sanitized[key];
     if (typeof value === 'string') {

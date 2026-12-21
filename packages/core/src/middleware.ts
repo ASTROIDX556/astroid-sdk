@@ -110,6 +110,9 @@ export function createRetryMiddleware(options: RetryMiddlewareOptions = {}): Mid
     ...(options.retryableStatusCodes !== undefined
       ? { retryableStatusCodes: options.retryableStatusCodes }
       : {}),
+    ...(options.backoffStrategy !== undefined
+      ? { backoffStrategy: options.backoffStrategy }
+      : {}),
   };
 
   return {

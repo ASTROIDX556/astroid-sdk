@@ -62,6 +62,7 @@ import {
   type PreparedRequest,
   type RetryConfig,
   type RetryMiddlewareOptions,
+  type BackoffStrategy,
 } from '@astroid/core';
 
 /* -------------------------------------------------------------------------- */
@@ -160,6 +161,9 @@ export interface RetryMiddlewareConfig extends RetryMiddlewareOptions {
    */
   jitter?: boolean;
 
+  /** Optional custom delay strategy; returned values are clamped to maxDelayMs. */
+  backoffStrategy?: BackoffStrategy;
+
   /**
    * When `true`, all HTTP methods are treated as retryable by this middleware
    * (the `HttpClient` still gates on the `retryable` flag of the prepared
@@ -228,6 +232,9 @@ export function createRetryMiddleware(options: RetryMiddlewareConfig = {}): Midd
     ...(retryableStatuses ? { retryableStatuses } : {}),
     ...(options.jitter !== undefined ? { jitter: options.jitter } : {}),
     ...(options.backoffFactor !== undefined ? { backoffFactor: options.backoffFactor } : {}),
+    ...(options.backoffStrategy !== undefined
+      ? { backoffStrategy: options.backoffStrategy }
+      : {}),
     ...(retryableStatusCodes !== undefined ? { retryableStatusCodes } : {}),
   };
 
@@ -241,6 +248,7 @@ export function createRetryMiddleware(options: RetryMiddlewareConfig = {}): Midd
         ? (status: number) => retryableStatuses.includes(status)
         : isRetryableStatus),
     retryAllMethods: options.retryAllMethods ?? false,
+    backoffStrategy: options.backoffStrategy,
   };
 
   return {

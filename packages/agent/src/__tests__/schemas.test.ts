@@ -268,10 +268,13 @@ describe('agent Zod schemas (issue #527)', () => {
       return { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() };
     }
 
-    it('rejects invalid list query parameters before any request is sent', async () => {
+    it('normalizes out-of-bound list limits before dispatching', async () => {
       const http = createClientMock();
+      http.get.mockResolvedValue({ data: { data: [], meta: { page: 1, limit: 1, total: 0, totalPages: 0 } } });
       const resource = new AgentResource(http as never);
 
+      await resource.list({ limit: 0 });
+      expect(http.get).toHaveBeenCalledWith('/agents', expect.objectContaining({ query: { limit: 1 } }));
       await expect(
         resource.list({ limit: 'not-a-number' as never }),
       ).rejects.toBeInstanceOf(AstroidValidationError);

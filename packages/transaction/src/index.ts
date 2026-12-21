@@ -1,4 +1,5 @@
 export * from './builder.js';
+export * from './errors.js';
 export * from './asset-builder.js';
 export * from './multi-operation.js';
 export * from './feeBump.js';
@@ -44,4 +45,5 @@ export * from './policy-builders.js';
 export * from './policy-submitter.js';
 export * from './batch.js';
 export { TransactionsResource, TransactionResource, type ProposalListParams } from './resource.js';
+export * from './simulator.js';
 

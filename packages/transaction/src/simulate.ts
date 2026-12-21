@@ -11,6 +11,7 @@ import type { FeeBumpTransaction, Transaction } from '@stellar/stellar-base';
 import type { HttpClient } from '@astroid/core';
 import { encodeTransaction } from './builder.js';
 import {
+  parseSimulationError,
   TransactionSimulationError,
   normalizeTransactionError,
 } from './errors.js';
@@ -195,15 +196,10 @@ export async function simulateTransaction(
       }
 
       if (!response.ok) {
-        const message =
-          (isRecord(json)?.message as string) ||
-          (isRecord(json)?.error as string) ||
-          `Transaction simulation request failed with HTTP status ${response.status}`;
-        const err = new TransactionSimulationError(message, {
-          code: (isRecord(json)?.code as string) || 'SIMULATION_FAILED',
+        const err = parseSimulationError(json, {
+          fallbackMessage: `Transaction simulation request failed with HTTP status ${response.status}`,
           status: response.status,
           transactionXdr,
-          details: isRecord(json),
         });
         return parseFailurePayload(err, json, transactionXdr);
       }
@@ -260,6 +256,10 @@ function parseSuccessPayload(
       (record.error as string) ||
       diagnostics?.detail ||
       `Transaction simulation failed with status ${status}`;
+    const error = parseSimulationError(record, {
+      fallbackMessage: errorMsg,
+      transactionXdr,
+    });
 
     return {
       success: false,
@@ -269,14 +269,7 @@ function parseSuccessPayload(
       feeBumpSuggestion: feeBump,
       estimatedFee: (record.estimatedFee ?? record.fee ?? record.minResourceFee) as number | string | undefined,
       resourceUsage: (record.resourceUsage ?? record.resources) as SimulationResourceUsage | undefined,
-      error: new TransactionSimulationError(errorMsg, {
-        code: (record.code as string) || (status === 'fee_bump_required' ? 'FEE_BUMP_REQUIRED' : 'SIMULATION_FAILED'),
-        stellarCode: diagnostics?.stellarCode,
-        operationCode: diagnostics?.operationCode,
-        operationResultCodes: diagnostics?.operationResultCodes,
-        transactionXdr,
-        details: record,
-      }),
+      error,
       raw: payload,
     };
   }
