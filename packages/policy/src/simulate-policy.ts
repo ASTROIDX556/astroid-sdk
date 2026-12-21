@@ -15,14 +15,14 @@
  */
 
 import { HttpClient, type AstroidResponse, type RequestOptionsExtras } from '@astroid/core';
-import { ValidationError } from '@astroid/errors';
+import { AstroidError, fromStatus, toNetworkError, ValidationError } from '@astroid/errors';
 import type {
   PolicySimulationEvaluation,
   PolicySimulationInput,
   PolicySimulationRequest,
   PolicySimulationResult,
 } from '@astroid/types';
-import { PolicySimulationRequestSchema } from './schemas.js';
+import { PolicySimulationRequestSchema, PolicySimulationResultSchema } from './schemas.js';
 import { simulatePolicyEvaluation } from './simulation.js';
 
 /** The path of the server-side policy simulation endpoint. */
@@ -147,6 +147,24 @@ export async function simulatePolicy(
     });
   }
 
-  const res = await client.post<PolicySimulationResult>(POLICY_SIMULATE_PATH, input, options);
-  return res.data;
+  let responseData: unknown;
+  try {
+    const res = await client.post<unknown>(POLICY_SIMULATE_PATH, validation.data, options);
+    responseData = res.data;
+  } catch (error) {
+    if (error instanceof AstroidError) throw error;
+    if (error instanceof Error && 'status' in error && typeof error.status === 'number') {
+      throw fromStatus(error.status, error.message, { cause: error });
+    }
+    throw toNetworkError(error, 'Policy simulation request failed');
+  }
+
+  const parsed = PolicySimulationResultSchema.safeParse(responseData);
+  if (!parsed.success) {
+    throw new ValidationError('Policy simulation returned a malformed response.', {
+      code: 'MALFORMED_RESPONSE',
+      details: { issues: parsed.error.issues },
+    });
+  }
+  return parsed.data;
 }

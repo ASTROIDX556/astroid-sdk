@@ -168,6 +168,18 @@ describe('agent Zod schemas (issue #527)', () => {
       expect(validationError.details?.['field']).toBe('metadata.stellarAddress');
     });
 
+    it('rejects unknown top-level and nested initial-budget fields', () => {
+      expect(() => parseCreateAgentParams({ ...VALID_CREATE, unexpected: true })).toThrow(
+        AstroidValidationError,
+      );
+      expect(() =>
+        parseCreateAgentParams({
+          ...VALID_CREATE,
+          initialBudget: { ...VALID_CREATE.initialBudget, extra: true },
+        }),
+      ).toThrow(AstroidValidationError);
+    });
+
     it('rejects Stellar amounts with more than seven fractional digits', () => {
       let caught: unknown;
       try {
@@ -227,6 +239,15 @@ describe('agent Zod schemas (issue #527)', () => {
       }
       const validationError = asValidationError(caught);
       expect(validationError.details?.['field']).toBe('status');
+    });
+
+    it('rejects unknown update fields while allowing a valid partial update', () => {
+      expect(() => parseUpdateAgentParams({ status: AgentStatus.PAUSED, unknown: true })).toThrow(
+        AstroidValidationError,
+      );
+      expect(parseUpdateAgentParams({ status: AgentStatus.PAUSED })).toEqual({
+        status: AgentStatus.PAUSED,
+      });
     });
 
     it('rejects duplicate capabilities on update', () => {
@@ -329,6 +350,13 @@ describe('agent Zod schemas (issue #527)', () => {
         tag: 'treasury',
         search: 'bot',
       });
+    });
+
+    it('accepts date filters but rejects unknown query parameters', () => {
+      expect(
+        parseAgentQueryParams({ from: '2026-01-01T00:00:00Z', to: '2026-01-31T23:59:59Z' }),
+      ).toEqual({ from: '2026-01-01T00:00:00Z', to: '2026-01-31T23:59:59Z' });
+      expect(() => parseAgentQueryParams({ extra: 'unexpected' })).toThrow(AstroidValidationError);
     });
 
     it('treats missing parameters as an empty query', () => {

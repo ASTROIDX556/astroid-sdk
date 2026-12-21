@@ -769,12 +769,14 @@ export const AgentMetadataSchema: z.ZodType<AgentMetadata> = z
   });
 
 /** The initial budget allocated to an agent at creation time. */
-export const AgentInitialBudgetSchema: z.ZodType<AgentInitialBudget> = z.object({
-  currency: z
-    .string()
-    .refine(isNonBlankString, { message: 'Expected "initialBudget.currency" to be non-blank' }),
-  amount: DecimalAmountStringSchema,
-});
+export const AgentInitialBudgetSchema: z.ZodType<AgentInitialBudget> = z
+  .object({
+    currency: z
+      .string()
+      .refine(isNonBlankString, { message: 'Expected "initialBudget.currency" to be non-blank' }),
+    amount: DecimalAmountStringSchema,
+  })
+  .strict();
 
 /**
  * Strict schema for {@link CreateAgentDto} — the `POST /v1/agents` payload.
@@ -786,32 +788,34 @@ export const AgentInitialBudgetSchema: z.ZodType<AgentInitialBudget> = z.object(
  * before the request is dispatched, and additionally validates the
  * conventional top-level `stellarAddress` key untyped callers may send.
  */
-export const CreateAgentDtoSchema: z.ZodType<CreateAgentDto> = z.object({
-  name: z.string().refine(isNonBlankString, { message: 'Agent name is required' }),
-  capabilities: z
-    .array(
-      z
-        .string()
-        .refine(isNonBlankString, { message: 'Agent capabilities must be non-blank strings' }),
-    )
-    .min(1, 'At least one agent capability is required'),
-  initialBudget: AgentInitialBudgetSchema,
-  description: z.string().optional(),
-  role: AgentRoleSchema.optional(),
-  provider: z
-    .string()
-    .refine(isNonBlankString, { message: 'Expected "provider" to be a non-blank string' })
-    .optional(),
-  model: z
-    .string()
-    .refine(isNonBlankString, { message: 'Expected "model" to be a non-blank string' })
-    .optional(),
-  primaryWalletId: z
-    .string()
-    .refine(isNonBlankString, { message: 'Expected "primaryWalletId" to be a non-blank string' })
-    .optional(),
-  metadata: AgentMetadataSchema.optional(),
-});
+export const CreateAgentDtoSchema: z.ZodType<CreateAgentDto> = z
+  .object({
+    name: z.string().refine(isNonBlankString, { message: 'Agent name is required' }),
+    capabilities: z
+      .array(
+        z
+          .string()
+          .refine(isNonBlankString, { message: 'Agent capabilities must be non-blank strings' }),
+      )
+      .min(1, 'At least one agent capability is required'),
+    initialBudget: AgentInitialBudgetSchema,
+    description: z.string().optional(),
+    role: AgentRoleSchema.optional(),
+    provider: z
+      .string()
+      .refine(isNonBlankString, { message: 'Expected "provider" to be a non-blank string' })
+      .optional(),
+    model: z
+      .string()
+      .refine(isNonBlankString, { message: 'Expected "model" to be a non-blank string' })
+      .optional(),
+    primaryWalletId: z
+      .string()
+      .refine(isNonBlankString, { message: 'Expected "primaryWalletId" to be a non-blank string' })
+      .optional(),
+    metadata: AgentMetadataSchema.optional(),
+  })
+  .strict();
 
 /** Every field an {@link UpdateAgentDto} payload may carry. */
 export const UPDATE_AGENT_DTO_FIELDS = Object.freeze([
@@ -866,6 +870,7 @@ export const UpdateAgentDtoSchema: z.ZodType<UpdateAgentDto> = z
       .optional(),
     metadata: AgentMetadataSchema.optional(),
   })
+  .strict()
   .refine((value) => UPDATE_AGENT_DTO_FIELDS.some((field) => value[field] !== undefined), {
     message: `At least one of ${UPDATE_AGENT_DTO_FIELDS.join(', ')} must be provided`,
   });

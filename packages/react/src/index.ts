@@ -108,6 +108,7 @@ export {
   useBudgets,
   useCreateBudget,
   useUpdateBudget,
+  useRevokeBudget,
   useUpdateBudgetMutation,
   type UpdateBudgetVariables,
   type CreateBudgetVariables,
