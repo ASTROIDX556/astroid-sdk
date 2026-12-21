@@ -6,6 +6,7 @@ import {
   InsufficientBalanceError,
   NetworkError,
   SequenceConflictError,
+  StellarAuthError,
   TransactionExpiredError,
   ValidationError,
 } from '@astroid/errors';
@@ -210,6 +211,44 @@ describe('submitTransaction', () => {
 
     expect(result.successful).toBe(false);
     expect(result.error).toBeInstanceOf(TransactionExpiredError);
+  });
+
+  it('maps an authorization failure onto StellarAuthError', async () => {
+    const fetchMock = vi.fn<FetchArgs>(async () =>
+      jsonResponse(
+        {
+          detail: 'Transaction failed.',
+          extras: { result_codes: { transaction: 'tx_bad_auth' } },
+        },
+        400,
+      ),
+    );
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(result.successful).toBe(false);
+    expect(result.error).toBeInstanceOf(StellarAuthError);
+    expect(result.error?.code).toBe('tx_bad_auth');
+  });
+
+  it('maps a request timeout onto NetworkError', async () => {
+    const fetchMock = vi.fn<FetchArgs>(async () => {
+      throw Object.assign(new Error('The operation was aborted due to timeout'), {
+        name: 'TimeoutError',
+      });
+    });
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(result.successful).toBe(false);
+    expect(result.status).toBe('FAILED');
+    expect(result.error).toBeInstanceOf(NetworkError);
   });
 
   it('reports a transport failure as a NetworkError', async () => {
