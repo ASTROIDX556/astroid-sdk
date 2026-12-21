@@ -19,6 +19,8 @@ export {
   type ResolvedConfig,
   type AuthConfig,
   type RetryOptions,
+  type BackoffStrategy,
+  type BackoffStrategyContext,
   type RetryConfig,
   type RateLimitConfig,
   type TelemetryHooks,
