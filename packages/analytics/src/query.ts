@@ -56,6 +56,8 @@ export interface AnalyticsQueryOptions extends PaginationParams {
   to?: string;
   /** Bucket granularity for the report. */
   timeframe?: Timeframe;
+  /** Interval bucket granularity for time-series data. */
+  interval?: 'hour' | 'day' | 'week';
   /** Filter results to a single asset code (e.g. `USDC`, `XLM`). */
   asset?: string;
   /** Filter results to a single currency. */
@@ -200,6 +202,7 @@ export function buildAnalyticsQuery(params: AnalyticsQueryOptions): URLSearchPar
   if (startDate) searchParams.set('startDate', startDate);
   if (endDate) searchParams.set('endDate', endDate);
   if (params.timeframe) searchParams.set('timeframe', params.timeframe);
+  if (params.interval !== undefined) searchParams.set('interval', params.interval);
   if (params.asset !== undefined) searchParams.set('asset', params.asset);
   if (params.currency !== undefined) searchParams.set('currency', params.currency);
   if (params.walletId !== undefined) searchParams.set('walletId', params.walletId);
