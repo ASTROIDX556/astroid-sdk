@@ -23,6 +23,8 @@ import {
   validateUpdateAgentParams,
 } from './validation.js';
 import {
+  parseAgentEventSubscriptionOptions,
+  parseListAgentEventsParams,
   assertValidAgentQueryParams,
   assertValidCreateAgentSchema,
   assertValidUpdateAgentSchema,
@@ -456,9 +458,10 @@ export class AgentResource extends Resource {
     params?: ListAgentEventsParams,
     options?: RequestOptionsExtras,
   ): Promise<PaginatedResponse<AgentLifecycleEvent>> {
+    const validatedParams = params === undefined ? undefined : parseListAgentEventsParams(params);
     const res = await this.client.get<PaginatedResponse<AgentLifecycleEvent>>(
       `/v1/agents/${encodeURIComponent(agentId)}/events`,
-      { query: toAgentEventQuery(params), ...options },
+      { query: toAgentEventQuery(validatedParams), ...options },
     );
     return res.data;
   }
@@ -475,9 +478,10 @@ export class AgentResource extends Resource {
     options: AgentEventSubscriptionOptions = {},
     requestOptions?: RequestOptionsExtras,
   ): Promise<AgentEventSubscription> {
+    const validatedOptions = parseAgentEventSubscriptionOptions(options);
     const res = await this.client.post<AgentEventSubscription>(
       `/v1/agents/${encodeURIComponent(agentId)}/events/subscriptions`,
-      options,
+      validatedOptions,
       requestOptions,
     );
     return res.data;

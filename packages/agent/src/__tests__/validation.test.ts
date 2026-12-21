@@ -19,7 +19,7 @@ import {
 } from '../validation.js';
 
 /** A format-valid agent payload address (`G` + 51 base-32 characters). */
-const VALID_ADDRESS = `G${'A'.repeat(51)}`;
+const VALID_ADDRESS = `G${'A'.repeat(55)}`;
 
 /** A minimal valid create payload, spread as the base of most cases. */
 const VALID_CREATE = {
@@ -489,7 +489,7 @@ describe('UpdateAgentDto validation', () => {
 /* ========================================================================== */
 
 describe('assertValidStellarPublicKey', () => {
-  const VALID_ADDRESS = `G${'A'.repeat(51)}`;
+  const VALID_ADDRESS = `G${'A'.repeat(55)}`;
 
   it('does not throw for a format-valid key', () => {
     expect(() => assertValidStellarPublicKey(VALID_ADDRESS)).not.toThrow();
@@ -535,7 +535,7 @@ describe('assertValidAmountString', () => {
 });
 
 describe('validateAgentMetadata / isValidAgentMetadata', () => {
-  const VALID_ADDRESS = `G${'A'.repeat(51)}`;
+  const VALID_ADDRESS = `G${'A'.repeat(55)}`;
 
   it('accepts an empty bag and passes unknown keys through unchanged', () => {
     expect(() => validateAgentMetadata({})).not.toThrow();
@@ -588,7 +588,7 @@ describe('validateAgentMetadata / isValidAgentMetadata', () => {
 /* ========================================================================== */
 
 describe('@astroid/types DTO schemas agree with the @astroid/agent guards', () => {
-  const STELLAR_ADDRESS = `G${'A'.repeat(51)}`;
+  const STELLAR_ADDRESS = `G${'A'.repeat(55)}`;
 
   const VALID_CREATE = {
     name: 'TradingBot',
