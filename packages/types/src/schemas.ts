@@ -26,7 +26,7 @@ import type { AgentInitialBudget, AgentMetadata, CreateAgentDto, UpdateAgentDto 
 import { POLICY_REASON_CODE_VALUES } from './policy.js';
 
 /* -------------------------------------------------------------------------- */
-/* Enum schemas                                                                */
+/* Enum schemas                                                               */
 /* -------------------------------------------------------------------------- */
 
 export const OrganizationPlanSchema = z.enum(['FREE', 'STARTER', 'GROWTH', 'ENTERPRISE']);
@@ -80,6 +80,7 @@ export const PolicyTypeSchema = z.enum([
 /** Machine-readable policy decision reason codes. */
 export const PolicyReasonCodeSchema = z.enum(POLICY_REASON_CODE_VALUES);
 
+/** Budget period schema. */
 export const BudgetPeriodSchema = z.enum([
   'ONE_TIME',
   'DAILY',
@@ -146,7 +147,7 @@ export const NotificationChannelSchema = z.enum([
 ]);
 
 /* -------------------------------------------------------------------------- */
-/* Shared primitives                                                           */
+/* Shared primitives                                                          */
 /* -------------------------------------------------------------------------- */
 
 /** ISO-861 datetime string. */
@@ -156,7 +157,7 @@ export const IsoDateTimeSchema = z.string().datetime();
 export const DecimalStringSchema = z.string();
 
 /* -------------------------------------------------------------------------- */
-/* Asset descriptor schemas                                                    */
+/* Asset descriptor schemas                                                   */
 /* -------------------------------------------------------------------------- */
 
 /** The native Stellar lumen asset. */
@@ -181,7 +182,7 @@ export const AssetDescriptorSchema = z.discriminatedUnion('type', [
 export type InferredAssetDescriptor = z.infer<typeof AssetDescriptorSchema>;
 
 /* -------------------------------------------------------------------------- */
-/* Core entity schemas                                                         */
+/* Core entity schemas                                                        */
 /* -------------------------------------------------------------------------- */
 
 /** Organization entity. */
@@ -342,7 +343,7 @@ export const PolicySchema = z.object({
 export type InferredPolicy = z.infer<typeof PolicySchema>;
 
 /* -------------------------------------------------------------------------- */
-/* Local policy evaluation schemas                                             */
+/* Local policy evaluation schemas                                            */
 /* -------------------------------------------------------------------------- */
 
 /** Time-of-day window during which a policy rule permits an action. */
@@ -405,7 +406,7 @@ export const PolicyEvaluationResultSchema = z.object({
 });
 
 /* -------------------------------------------------------------------------- */
-/* Single-policy simulation schemas                                            */
+/* Single-policy simulation schemas                                           */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -566,7 +567,7 @@ export const NotificationSchema = z.object({
 });
 
 /* -------------------------------------------------------------------------- */
-/* DTO input schemas                                                           */
+/* DTO input schemas                                                          */
 /* -------------------------------------------------------------------------- */
 
 /** Create wallet input. */
@@ -623,7 +624,6 @@ export const CreateTransactionInputSchema = z.object({
   budgetId: z.string().optional(),
   memo: z.string().optional(),
   purpose: z.string().optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
   idempotencyKey: z.string().optional(),
 });
 
@@ -649,7 +649,7 @@ export const SimulatePolicyInputSchema = z.object({
 });
 
 /* -------------------------------------------------------------------------- */
-/* Agent DTO schemas (issue #215)                                              */
+/* Agent DTO schemas (issue #215)                                             */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -744,16 +744,7 @@ export const AgentInitialBudgetSchema: z.ZodType<AgentInitialBudget> = z.object(
   amount: DecimalAmountStringSchema,
 });
 
-/**
- * Strict schema for {@link CreateAgentDto} — the `POST /v1/agents` payload.
- *
- * `name`, `capabilities` (at least one entry, every entry non-blank) and
- * `initialBudget` are required; optional fields are validated whenever they are
- * supplied, so a misconfiguration is caught locally instead of as a server
- * `422`. `@astroid/agent`'s `validateCreateAgentParams` applies the same rules
- * before the request is dispatched, and additionally validates the
- * conventional top-level `stellarAddress` key untyped callers may send.
- */
+/** Strict schema for {@link CreateAgentDto} — the `POST /v1/agents` payload. */
 export const CreateAgentDtoSchema: z.ZodType<CreateAgentDto> = z.object({
   name: z.string().refine(isNonBlankString, { message: 'Agent name is required' }),
   capabilities: z
@@ -794,14 +785,7 @@ export const UPDATE_AGENT_DTO_FIELDS = Object.freeze([
   'metadata',
 ] as const);
 
-/**
- * Strict schema for {@link UpdateAgentDto} — the `PATCH /v1/agents/:id` payload.
- *
- * Every field is optional, but at least one must be present: an empty `PATCH` is
- * a guaranteed no-op, so it is rejected locally instead of costing a round trip.
- * `primaryWalletId` also accepts `null` (which detaches the agent's wallet);
- * every other field rejects `null` so a typo cannot blank out an agent.
- */
+/** Strict schema for {@link UpdateAgentDto} — the `PATCH /v1/agents/:id` payload. */
 export const UpdateAgentDtoSchema: z.ZodType<UpdateAgentDto> = z
   .object({
     name: z
@@ -868,7 +852,7 @@ export function isValidUpdateAgentDto(value: unknown): value is UpdateAgentDto {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Validation helpers                                                          */
+/* Validation helpers                                                         */
 /* -------------------------------------------------------------------------- */
 
 /** Result of a validation attempt. */
@@ -913,7 +897,7 @@ export function validateOrThrow<T extends z.ZodType>(schema: T, value: unknown):
 }
 
 /* -------------------------------------------------------------------------- */
-/* Convenience validators (one-liners for common entities)                     */
+/* Convenience validators (one-liners for common entities)                    */
 /* -------------------------------------------------------------------------- */
 
 /** Validate an Agent payload. */
@@ -1033,3 +1017,371 @@ export function validatePolicySimulationEvaluation(
 ): ValidationResult<z.infer<typeof PolicySimulationEvaluationSchema>> {
   return validate(PolicySimulationEvaluationSchema, value);
 }
+
+/* -------------------------------------------------------------------------- */
+/* Transaction simulation schemas (issue #656)                                */
+/* -------------------------------------------------------------------------- */
+
+/** A signature attached to a transaction simulation. */
+export const TransactionSimulationSignatureSchema = z.object({
+  signer: z.string().min(1),
+  weight: z.number().nonnegative().optional(),
+});
+
+/**
+ * Estimated on-chain resource consumption reported for a simulated
+ * (Soroban) transaction.
+ *
+ * Every field is optional: the simulation API reports each metric only when the
+ * corresponding ledger data is available, and consumers must not fabricate
+ * values for missing fields.
+ */
+export const TransactionResourceEstimateSchema = z.object({
+  cpuInstructions: z.number().int().optional(),
+  memoryBytes: z.number().optional(),
+  readBytes: z.number().optional(),
+  writeBytes: z.number().optional(),
+  readEntries: z.number().int().optional(),
+  writeEntries: z.number().int().optional(),
+  resourceFee: z.number().optional(),
+  transactionSizeBytes: z.number().optional(),
+});
+
+/** The TypeScript type inferred from {@link TransactionResourceEstimateSchema}. */
+export type InferredTransactionResourceEstimate = z.infer<typeof TransactionResourceEstimateSchema>;
+
+/**
+ * Input for a transaction simulation request.
+ *
+ * `transactionXdr` is required; all other fields are optional.
+ */
+export const TransactionSimulationRequestSchema = z.object({
+  transactionXdr: z.string().min(1, 'Transaction XDR is required'),
+  networkPassphrase: z.string().optional(),
+  walletId: z.string().optional(),
+  agentId: z.string().optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+});
+
+/** The TypeScript type inferred from {@link TransactionSimulationRequestSchema}. */
+export type InferredTransactionSimulationRequest = z.infer<typeof TransactionSimulationRequestSchema>;
+
+/**
+ * A policy violation reported by a transaction simulation.
+ */
+export const TransactionSimulationPolicyViolationSchema = z.object({
+  policyId: z.string().min(1),
+  policyName: z.string().optional(),
+  policyType: z.string().optional(),
+  message: z.string(),
+  reasonCode: z.string().optional(),
+  limit: z.union([z.number(), z.string()]).optional(),
+  actual: z.union([z.number(), z.string()]).optional(),
+});
+
+/** The TypeScript type inferred from {@link TransactionSimulationPolicyViolationSchema}. */
+export type InferredTransactionSimulationPolicyViolation = z.infer<typeof TransactionSimulationPolicyViolationSchema>;
+
+/**
+ * Policy evaluation result from a transaction simulation.
+ */
+export const TransactionSimulationPolicyEvaluationSchema = z.object({
+  allowed: z.boolean(),
+  denied: z.boolean().optional(),
+  decision: z.enum(['allowed', 'denied', 'delegated', 'expired']).optional(),
+  reasonCode: z.string().optional(),
+  violations: z.array(TransactionSimulationPolicyViolationSchema),
+  requiredApprovals: z.array(z.string()),
+  risk: z.object({
+    score: z.number().min(0).max(1),
+    band: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']),
+    factors: z.array(
+      z.object({
+        factor: z.string(),
+        score: z.number(),
+        description: z.string(),
+      }),
+    ),
+  }),
+  budgetImpact: z.array(
+    z.object({
+      budgetId: z.string(),
+      beforeRemaining: z.string(),
+      afterRemaining: z.string(),
+    }),
+  ),
+  explanation: z.string(),
+});
+
+/** The TypeScript type inferred from {@link TransactionSimulationPolicyEvaluationSchema}. */
+export type InferredTransactionSimulationPolicyEvaluation = z.infer<typeof TransactionSimulationPolicyEvaluationSchema>;
+
+/**
+ * Structured diagnostic detail extracted from a failed simulation response.
+ *
+ * Mirrors the Stellar result-code taxonomy (`tx_failed` / `tx_insufficient_fee`
+ * plus per-operation result codes) so callers can branch on the failure mode
+ * without parsing XDR themselves. Every field is optional: the API reports each
+ * one only when the underlying data was present, and nothing is fabricated.
+ */
+export const TransactionSimulationDiagnosticsSchema = z.object({
+  stellarCode: z.string().optional(),
+  operationCode: z.string().optional(),
+  operationResultCodes: z.array(z.string()).optional(),
+  failedOperationIndex: z.number().int().optional(),
+  detail: z.string().optional(),
+});
+
+/** The TypeScript type inferred from {@link TransactionSimulationDiagnosticsSchema}. */
+export type InferredTransactionSimulationDiagnostics = z.infer<typeof TransactionSimulationDiagnosticsSchema>;
+
+/**
+ * Suggestion for fee bump when the current bid is insufficient.
+ */
+export const TransactionFeeBumpSuggestionSchema = z.object({
+  required: z.boolean(),
+  suggestedFee: z.number().optional(),
+  suggestedBaseFee: z.number().optional(),
+  suggestedFeeSource: z.string().optional(),
+  reason: z.string().optional(),
+});
+
+/** The TypeScript type inferred from {@link TransactionFeeBumpSuggestionSchema}. */
+export type InferredTransactionFeeBumpSuggestion = z.infer<typeof TransactionFeeBumpSuggestionSchema>;
+
+/**
+ * Estimated on-chain resource consumption with congestion context.
+ *
+ * Every optional field is truly optional — the API may omit any of them when
+ * the corresponding ledger data is unavailable.
+ */
+export const TransactionFeeEstimateSchema = z.object({
+  operationCount: z.number().int().min(1),
+  baseFee: z.number(),
+  minFee: z.number(),
+  recommendedBaseFee: z.number(),
+  recommendedFee: z.number(),
+  bufferPercentage: z.number().int().nonnegative(),
+  networkState: z.enum(['normal', 'busy', 'congested', 'unknown']),
+  live: z.boolean(),
+  transactionXdr: z.string().optional(),
+});
+
+/** The TypeScript type inferred from {@link TransactionFeeEstimateSchema}. */
+export type InferredTransactionFeeEstimate = z.infer<typeof TransactionFeeEstimateSchema>;
+
+/**
+ * Outcome of an optional remote simulation round-trip.
+ */
+export const TransactionSimulationRemoteResultSchema = z.object({
+  performed: z.boolean(),
+  success: z.boolean(),
+  status: z.enum(['success', 'failed', 'fee_bump_required', 'policy_violation']).optional(),
+  errorCode: z.string().optional(),
+  errorMessage: z.string().optional(),
+  diagnostics: TransactionSimulationDiagnosticsSchema.optional(),
+  resourceUsage: TransactionResourceEstimateSchema.optional(),
+  estimatedFee: z.number().optional(),
+  feeBumpSuggestion: TransactionFeeBumpSuggestionSchema.optional(),
+  policyEvaluation: TransactionSimulationPolicyEvaluationSchema.optional(),
+  failureReasons: z.array(z.string()).optional(),
+  data: z.record(z.string(), z.any()).optional(),
+});
+
+/** The TypeScript type inferred from {@link TransactionSimulationRemoteResultSchema}. */
+export type InferredTransactionSimulationRemoteResult = z.infer<typeof TransactionSimulationRemoteResultSchema>;
+
+/**
+ * Structured result of simulating a transaction before broadcast.
+ *
+ * `viable` is the headline signal: when `false`, `errorCode`/`errorMessage`
+ * explain why the transaction would be rejected so the caller can fix it
+ * without spending network fees.
+ */
+export const TransactionSimulationOutcomeSchema = z.object({
+  viable: z.boolean(),
+  valid: z.boolean(),
+  operationCount: z.number().int().min(1),
+  baseFee: z.number(),
+  estimatedFee: z.number(),
+  feeEstimate: TransactionFeeEstimateSchema.optional(),
+  resourceUsage: TransactionResourceEstimateSchema.optional(),
+  diagnostics: TransactionSimulationDiagnosticsSchema.optional(),
+  feeBumpSuggestion: TransactionFeeBumpSuggestionSchema.optional(),
+  policyEvaluation: TransactionSimulationPolicyEvaluationSchema.optional(),
+  violations: z.array(TransactionSimulationPolicyViolationSchema).optional(),
+  failureReasons: z.array(z.string()).optional(),
+  sourceAccount: z.string().optional(),
+  transactionXdr: z.string().optional(),
+  remote: TransactionSimulationRemoteResultSchema.optional(),
+});
+
+/** The TypeScript type inferred from {@link TransactionSimulationOutcomeSchema}. */
+export type InferredTransactionSimulationOutcome = z.infer<typeof TransactionSimulationOutcomeSchema>;
+
+/**
+ * Result of a transaction simulation returned from the API.
+ *
+ * Contains the success flag, fee charged, result XDR, diagnostics, and
+ * policy compliance information.
+ */
+export const TransactionSimulationResultSchema = z.object({
+  success: z.boolean(),
+  feeCharged: z.string(),
+  resultXdr: z.string().optional(),
+  diagnostics: z
+    .object({
+      code: z.string().optional(),
+      message: z.string().optional(),
+      operations: z.array(z.string()).optional(),
+    })
+    .optional(),
+  policyCompliance: z.object({
+    compliant: z.boolean(),
+    violations: z.array(
+      z.object({
+        rule: z.string(),
+        message: z.string(),
+      }),
+    ),
+  }).optional(),
+});
+
+/** The TypeScript type inferred from {@link TransactionSimulationResultSchema}. */
+export type InferredTransactionSimulationResult = z.infer<typeof TransactionSimulationResultSchema>;
+
+/**
+ * Validation function for {@link TransactionSimulationRequestSchema}.
+ *
+ * @param value The payload to check.
+ * @returns     `true` when `value` is a valid simulation request payload.
+ */
+export function validateTransactionSimulationRequest(
+  value: unknown,
+): ValidationResult<InferredTransactionSimulationRequest> {
+  return validate(TransactionSimulationRequestSchema, value);
+}
+
+/**
+ * Validation function for {@link TransactionSimulationResultSchema}.
+ *
+ * @param value The payload to check.
+ * @returns     `true` when `value` is a valid simulation result payload.
+ */
+export function validateTransactionSimulationResult(
+  value: unknown,
+): ValidationResult<InferredTransactionSimulationResult> {
+  return validate(TransactionSimulationResultSchema, value);
+}
+
+/**
+ * Validation function for {@link TransactionSimulationOutcomeSchema}.
+ *
+ * @param value The payload to check.
+ * @returns     `true` when `value` is a valid simulation outcome payload.
+ */
+export function validateTransactionSimulationOutcome(
+  value: unknown,
+): ValidationResult<InferredTransactionSimulationOutcome> {
+  return validate(TransactionSimulationOutcomeSchema, value);
+}
+
+/**
+ * Validation function for {@link TransactionResourceEstimateSchema}.
+ *
+ * @param value The payload to check.
+ * @returns     `true` when `value` is a valid resource estimate payload.
+ */
+export function validateTransactionResourceEstimate(
+  value: unknown,
+): ValidationResult<InferredTransactionResourceEstimate> {
+  return validate(TransactionResourceEstimateSchema, value);
+}
+
+/**
+ * Validation function for {@link TransactionSimulationPolicyEvaluationSchema}.
+ *
+ * @param value The payload to check.
+ * @returns     `true` when `value` is a valid policy evaluation payload.
+ */
+export function validateTransactionSimulationPolicyEvaluation(
+  value: unknown,
+): ValidationResult<InferredTransactionSimulationPolicyEvaluation> {
+  return validate(TransactionSimulationPolicyEvaluationSchema, value);
+}
+
+/**
+ * Validation function for {@link TransactionSimulationDiagnosticsSchema}.
+ *
+ * @param value The payload to check.
+ * @returns     `true` when `value` is valid diagnostics payload.
+ */
+export function validateTransactionSimulationDiagnostics(
+  value: unknown,
+): ValidationResult<InferredTransactionSimulationDiagnostics> {
+  return validate(TransactionSimulationDiagnosticsSchema, value);
+}
+
+/**
+ * Validation function for {@link TransactionFeeBumpSuggestionSchema}.
+ *
+ * @param value The payload to check.
+ * @returns     `true` when `value` is a valid fee bump suggestion payload.
+ */
+export function validateTransactionFeeBumpSuggestion(
+  value: unknown,
+): ValidationResult<InferredTransactionFeeBumpSuggestion> {
+  return validate(TransactionFeeBumpSuggestionSchema, value);
+}
+
+/**
+ * Validation function for {@link TransactionFeeEstimateSchema}.
+ *
+ * @param value The payload to check.
+ * @returns     `true` when `value` is a valid fee estimate payload.
+ */
+export function validateTransactionFeeEstimate(
+  value: unknown,
+): ValidationResult<InferredTransactionFeeEstimate> {
+  return validate(TransactionFeeEstimateSchema, value);
+}
+
+/**
+ * Validation function for {@link TransactionSimulationRemoteResultSchema}.
+ *
+ * @param value The payload to check.
+ * @returns     `true` when `value` is a valid remote result payload.
+ */
+export function validateTransactionSimulationRemoteResult(
+  value: unknown,
+): ValidationResult<InferredTransactionSimulationRemoteResult> {
+  return validate(TransactionSimulationRemoteResultSchema, value);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Forward compatibility — unknown extra properties must not break parsing      */
+/* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+/* Agent DTO schemas (issue #215)                                              */
+/* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+/* Validation helpers                                                         */
+/* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+/* Convenience validators (one-liners for common entities)                     */
+/* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+/* Convenience validators (one-liners for common entities)                     */
+/* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+/* Validation helpers                                                         */
+/* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+/* End of file                                                               */
+/* -------------------------------------------------------------------------- */
