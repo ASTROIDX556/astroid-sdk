@@ -31,6 +31,7 @@ import { assertValidPositiveAmount, assertValidStellarPublicKey } from './valida
 import { createBuilder, type BuildTransactionOptions } from './builder.js';
 import type { FeeBumpConfig } from './feeBump.js';
 import { bumpFee } from './feeBump.js';
+import { assertValidAssetPaymentTransactionInput } from './schemas.js';
 
 /* -------------------------------------------------------------------------- */
 /* Public types                                                                */
@@ -210,7 +211,9 @@ export function buildAssetPaymentTransaction(
   const { asset, stellarAsset } = resolveAsset(options.asset);
   const trimmedDestination = destination.trim();
 
-  const transaction = createBuilder(options)
+  const builder = createBuilder(options);
+  assertValidAssetPaymentTransactionInput(options);
+  const transaction = builder
     .addOperation(
       Operation.payment({
         destination: trimmedDestination,

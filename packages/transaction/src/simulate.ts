@@ -15,6 +15,7 @@ import {
   TransactionSimulationError,
   normalizeTransactionError,
 } from './errors.js';
+import { parseTransactionSimulationRequest } from './schemas.js';
 
 /**
  * A transaction ready for simulation: base64 XDR envelope string or built instance.
@@ -161,13 +162,21 @@ export async function simulateTransaction(
 
   try {
     if (options.client) {
-      const res = await options.client.post<unknown>(endpoint, { transactionXdr });
+      const request = parseTransactionSimulationRequest({
+        transactionXdr,
+        networkPassphrase: options.networkPassphrase,
+      });
+      const res = await options.client.post<unknown>(endpoint, { transactionXdr: request.transactionXdr });
       responseData = res.data;
     } else {
       const fetchImpl = options.fetch ?? globalThis.fetch;
       if (typeof fetchImpl !== 'function') {
         throw new Error('No fetch implementation or HTTP client available for transaction simulation');
       }
+      const request = parseTransactionSimulationRequest({
+        transactionXdr,
+        networkPassphrase: options.networkPassphrase,
+      });
       const response = await fetchImpl(endpoint, {
         method: 'POST',
         headers: {
@@ -175,7 +184,7 @@ export async function simulateTransaction(
           Accept: 'application/json',
           ...options.headers,
         },
-        body: JSON.stringify({ transactionXdr }),
+        body: JSON.stringify({ transactionXdr: request.transactionXdr }),
         signal: options.signal,
       });
 

@@ -32,6 +32,7 @@ export * from './submit.js';
 export * from './status.js';
 export * from './history.js';
 export * from './validation.js';
+export * from './schemas.js';
 export * from './validator.js';
 export * from './fee-estimation.js';
 export * from './fees.js';
