@@ -1,13 +1,32 @@
 import { z } from 'zod';
 import { ValidationError } from '@astroid/errors';
-import type {
-  BudgetUtilization,
-  CreateBudgetAlertInput,
-  CreateBudgetInput,
-  SetBudgetThresholdsInput,
-  UpdateBudgetAlertInput,
-  UpdateBudgetInput,
+import {
+  BudgetThresholdActionPolicySchema,
+  BudgetThresholdAssetCodeSchema,
+  BudgetThresholdConfigSchema,
+  BudgetThresholdLimitAmountSchema,
+  BudgetThresholdSchema,
+  type BudgetThreshold,
+  type BudgetThresholdActionPolicy,
+  type BudgetThresholdConfig,
+  type BudgetUtilization,
+  type CreateBudgetAlertInput,
+  type CreateBudgetInput,
+  type SetBudgetThresholdsInput,
+  type UpdateBudgetAlertInput,
+  type UpdateBudgetInput,
 } from '@astroid/types';
+
+export {
+  BudgetThresholdActionPolicySchema,
+  BudgetThresholdAssetCodeSchema,
+  BudgetThresholdConfigSchema,
+  BudgetThresholdLimitAmountSchema,
+  BudgetThresholdSchema,
+  type BudgetThreshold,
+  type BudgetThresholdActionPolicy,
+  type BudgetThresholdConfig,
+};
 
 /** A decimal or numeric amount that is finite and non-negative. */
 export const BudgetAmountSchema = z.union([
@@ -241,4 +260,19 @@ export function isValidUpdateBudgetDto(value: unknown): value is UpdateBudgetDto
 /** Return whether a value is a valid threshold payload. */
 export function isValidCreateBudgetThresholdDto(value: unknown): value is CreateBudgetThresholdDto {
   return CreateBudgetThresholdDtoSchema.safeParse(value).success;
+}
+
+/**
+ * Validate and return a budget threshold configuration DTO, throwing a
+ * descriptive {@link ValidationError} on invalid payloads.
+ */
+export function parseBudgetThresholdConfigDto(value: unknown): BudgetThresholdConfig {
+  const parsed = BudgetThresholdConfigSchema.safeParse(value);
+  if (!parsed.success) throw validationError(parsed.error, 'threshold configuration');
+  return parsed.data;
+}
+
+/** Return whether a value is a valid budget threshold configuration DTO. */
+export function isValidBudgetThresholdConfigDto(value: unknown): value is BudgetThresholdConfig {
+  return BudgetThresholdConfigSchema.safeParse(value).success;
 }
