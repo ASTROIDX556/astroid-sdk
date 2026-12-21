@@ -22,7 +22,13 @@
 
 import { z } from 'zod';
 
-import type { AgentInitialBudget, AgentMetadata, CreateAgentDto, UpdateAgentDto } from './agent.js';
+import type {
+  AgentInitialBudget,
+  AgentMetadata,
+  CreateAgentDto,
+  ListAgentsParams,
+  UpdateAgentDto,
+} from './agent.js';
 import { POLICY_REASON_CODE_VALUES } from './policy.js';
 
 /* -------------------------------------------------------------------------- */
@@ -685,7 +691,7 @@ export const SimulatePolicyInputSchema = z.object({
  * accepted at one SDK boundary is accepted at the others. The base-32 alphabet
  * excludes `0`, `1`, `8` and `9`, which are not valid StrKey characters.
  */
-export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{55}$/;
+export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7](?:[A-Z2-7]{50}|[A-Z2-7]{54})$/;
 
 /**
  * Non-negative decimal amount, e.g. `"0"`, `"500"` or `"1000.00"`.
@@ -711,7 +717,7 @@ function isNonBlankString(value: unknown): value is string {
 export const StellarPublicKeySchema = z
   .string()
   .refine((value) => STELLAR_PUBLIC_KEY_PATTERN.test(value.trim()), {
-    message: 'Expected a Stellar public key starting with "G" and 56 characters long',
+    message: 'Expected a Stellar public key starting with "G" (52 or 56 characters)',
   });
 
 /** A non-negative decimal amount string (e.g. `"1000.00"`). */
@@ -862,6 +868,20 @@ export const UpdateAgentDtoSchema: z.ZodType<UpdateAgentDto> = z
   .refine((value) => UPDATE_AGENT_DTO_FIELDS.some((field) => value[field] !== undefined), {
     message: `At least one of ${UPDATE_AGENT_DTO_FIELDS.join(', ')} must be provided`,
   });
+
+/** Strict schema for {@link ListAgentsParams} query filters. */
+export const ListAgentsParamsSchema: z.ZodType<ListAgentsParams> = z.object({
+  page: z.number().int().positive().optional(),
+  limit: z.number().int().positive().max(100).optional(),
+  cursor: z.string().min(1).optional(),
+  order: z.enum(['asc', 'desc']).optional(),
+  status: AgentStatusSchema.optional(),
+  role: AgentRoleSchema.optional(),
+  tag: z.string().min(1).optional(),
+  search: z.string().min(1).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+});
 
 /**
  * Non-throwing type guard for {@link CreateAgentDto}.
