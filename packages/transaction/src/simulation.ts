@@ -26,6 +26,7 @@ import { TransactionSimulationError, normalizeTransactionError } from './errors.
 import { estimateFee } from './fee-estimation.js';
 import type { TransactionValidationCode } from './validator.js';
 import { validateTransactionEnvelope } from './validator.js';
+import { parseTransactionSimulationRequest } from './schemas.js';
 
 export interface SimulationOptions {
   networkPassphrase?: string;
@@ -116,14 +117,15 @@ export async function simulateTransactionWithClient(
     xdrString = transactionOrXdr.toXDR();
   }
 
+  const request: SimulationRequest = parseTransactionSimulationRequest({
+    transactionXdr: xdrString,
+    networkPassphrase: options.networkPassphrase ?? Networks.PUBLIC,
+    ...(options.walletId !== undefined ? { walletId: options.walletId } : {}),
+    ...(options.agentId !== undefined ? { agentId: options.agentId } : {}),
+    ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
+  });
+
   try {
-    const request: SimulationRequest = {
-      transactionXdr: xdrString,
-      networkPassphrase: options.networkPassphrase ?? Networks.PUBLIC,
-      ...(options.walletId !== undefined ? { walletId: options.walletId } : {}),
-      ...(options.agentId !== undefined ? { agentId: options.agentId } : {}),
-      ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
-    };
     const response = await options.client.post<unknown>('/transactions/simulate', request);
     const parsed = parseRemoteSimulation(response.data, xdrString);
     return {

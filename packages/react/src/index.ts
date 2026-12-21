@@ -95,6 +95,7 @@ export {
   useBudgets,
   useCreateBudget,
   useUpdateBudget,
+  useUpdateBudgetMutation,
   type UpdateBudgetVariables,
   type CreateBudgetVariables,
   type CreateBudgetResponse,

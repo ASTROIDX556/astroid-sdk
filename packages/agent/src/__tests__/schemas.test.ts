@@ -5,10 +5,16 @@ import { AgentStatus } from '@astroid/types';
 import { AstroidValidationError } from '../errors.js';
 import { AgentResource } from '../agent.js';
 import {
+  AgentEventSubscriptionOptionsSchema,
+  AgentEventSubscriptionSchema,
+  AgentLifecycleEventSchema,
   AgentQueryParamsSchema,
   CreateAgentParamsSchema,
+  ListAgentEventsParamsSchema,
   assertValidAgentQueryParams,
+  parseAgentEventSubscriptionOptions,
   parseAgentQueryParams,
+  parseListAgentEventsParams,
   parseCreateAgentParams,
   parseUpdateAgentParams,
 } from '../schemas.js';
@@ -26,6 +32,78 @@ function asValidationError(error: unknown): AstroidValidationError {
 }
 
 describe('agent Zod schemas (issue #527)', () => {
+  describe('agent lifecycle event schemas (issue #668)', () => {
+    const event = {
+      id: 'evt_1',
+      type: 'agent.created',
+      agentId: 'agt_1',
+      organizationId: 'org_1',
+      occurredAt: '2026-08-29T10:00:00.000Z',
+      payload: {
+        agentId: 'agt_1',
+        organizationId: 'org_1',
+        occurredAt: '2026-08-29T10:00:00.000Z',
+        details: { source: 'dashboard' },
+      },
+    };
+
+    it('parses valid lifecycle events and optional payload metadata', () => {
+      expect(AgentLifecycleEventSchema.parse(event)).toEqual(event);
+      expect(AgentLifecycleEventSchema.safeParse({
+        ...event,
+        payload: { agentId: 'agt_1', organizationId: 'org_1', occurredAt: event.occurredAt },
+      }).success).toBe(true);
+    });
+
+    it('rejects invalid event names and mismatched payload identifiers', () => {
+      expect(AgentLifecycleEventSchema.safeParse({ ...event, type: 'agent.deleted' }).success).toBe(
+        false,
+      );
+      const mismatch = AgentLifecycleEventSchema.safeParse({
+        ...event,
+        payload: { ...event.payload, agentId: 'agt_other' },
+      });
+      expect(mismatch.success).toBe(false);
+      if (!mismatch.success) {
+        expect(mismatch.error.issues[0]?.path).toEqual(['payload', 'agentId']);
+        expect(mismatch.error.issues[0]?.message).toContain('match the event');
+      }
+    });
+
+    it('validates event query bounds and subscription options', () => {
+      expect(ListAgentEventsParamsSchema.safeParse({
+        eventTypes: ['agent.created', 'agent.budget_exhausted'],
+        from: '2026-08-01T00:00:00.000Z',
+        to: '2026-08-02T00:00:00.000Z',
+      }).success).toBe(true);
+      expect(ListAgentEventsParamsSchema.safeParse({
+        from: '2026-08-03T00:00:00.000Z',
+        to: '2026-08-02T00:00:00.000Z',
+      }).success).toBe(false);
+      expect(AgentEventSubscriptionOptionsSchema.safeParse({
+        eventTypes: ['agent.suspended'],
+        cursor: 'cursor_1',
+        includeHistory: true,
+      }).success).toBe(true);
+      expect(AgentEventSubscriptionSchema.safeParse({
+        id: 'sub_1',
+        agentId: 'agt_1',
+        organizationId: 'org_1',
+        eventTypes: ['agent.suspended'],
+        includeHistory: true,
+        status: 'ACTIVE',
+        createdAt: '2026-08-29T10:00:00.000Z',
+      }).success).toBe(true);
+    });
+
+    it('provides parsed event filters and reports invalid subscription fields', () => {
+      expect(parseListAgentEventsParams({ limit: 10 })).toEqual({ limit: 10 });
+      expect(() => parseAgentEventSubscriptionOptions({ eventTypes: ['agent.unknown'] })).toThrow(
+        /eventTypes/,
+      );
+    });
+  });
+
   describe('CreateAgentParamsSchema', () => {
     it('accepts a minimal valid creation payload', () => {
       expect(CreateAgentParamsSchema.safeParse(VALID_CREATE).success).toBe(true);
@@ -83,6 +161,19 @@ describe('agent Zod schemas (issue #527)', () => {
       }
       const validationError = asValidationError(caught);
       expect(validationError.details?.['field']).toBe('metadata.stellarAddress');
+    });
+
+    it('rejects Stellar amounts with more than seven fractional digits', () => {
+      let caught: unknown;
+      try {
+        parseCreateAgentParams({
+          ...VALID_CREATE,
+          initialBudget: { currency: 'USDC', amount: '1.00000001' },
+        });
+      } catch (error) {
+        caught = error;
+      }
+      expect(asValidationError(caught).details?.['field']).toBe('initialBudget.amount');
     });
   });
 
@@ -184,6 +275,10 @@ describe('agent Zod schemas (issue #527)', () => {
 
       await resource.list({ limit: 0 });
       expect(http.get).toHaveBeenCalledWith('/agents', expect.objectContaining({ query: { limit: 1 } }));
+      await expect(
+        resource.list({ limit: 'not-a-number' as never }),
+      ).rejects.toBeInstanceOf(AstroidValidationError);
+      expect(http.get).not.toHaveBeenCalled();
     });
 
     it('still validates create payloads before posting', async () => {
