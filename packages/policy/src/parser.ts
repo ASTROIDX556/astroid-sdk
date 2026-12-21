@@ -100,8 +100,9 @@ function normalizeViolatedRule(entry: unknown): ViolatedPolicyRule | null {
       entry.name,
       entry.code,
       entry.type,
-    ) ??
-    'POLICY_RULE';
+      entry.policyType,
+      entry.policy_type,
+    ) ?? 'POLICY_RULE';
 
   const message =
     firstString(entry.message, entry.explanation, entry.reason, entry.detail, entry.description) ??
@@ -118,7 +119,8 @@ function normalizeViolatedRule(entry: unknown): ViolatedPolicyRule | null {
   const policyName = firstString(entry.policyName, entry.policy_name, entry.policy);
   if (policyName !== undefined) violated.policyName = policyName;
 
-  const policyType = firstString(entry.policyType, entry.policy_type);
+  const policyType =
+    firstString(entry.policyType, entry.policy_type, entry.ruleType, entry.rule_type);
   if (policyType !== undefined) violated.policyType = policyType;
 
   const limit = toComparable(entry.limit);
@@ -194,6 +196,24 @@ export function parseSimulationResult(raw: unknown): SimulationResultSummary {
   failed = firstBoolean(raw.failed);
   denied = firstBoolean(raw.denied, raw.blocked, raw.rejected);
 
+  // Explicit negative status fields take precedence over positive/derived fields.
+  if (failed === undefined && denied !== undefined) failed = denied;
+  if (denied === undefined && failed !== undefined) denied = failed;
+  if (allowed === undefined && passed !== undefined) allowed = passed;
+  if (passed === undefined && allowed !== undefined) passed = allowed;
+
+  if (failed === true || denied === true) {
+    passed = false;
+    allowed = false;
+  } else if (passed === undefined && allowed === undefined) {
+    const hasViolations = violatedRules.length > 0;
+    passed = !hasViolations;
+    allowed = !hasViolations;
+  } else {
+    passed = passed ?? allowed ?? false;
+    allowed = allowed ?? passed;
+  }
+
   // Explicit negative flags take precedence over conservative defaults.
   if (failed === true || denied === true) {
     passed = false;
@@ -204,39 +224,9 @@ export function parseSimulationResult(raw: unknown): SimulationResultSummary {
   if (passed === undefined && allowed !== undefined) {
     passed = allowed;
   }
-  if (allowed === undefined && passed !== undefined) {
-    allowed = passed;
-  }
-  if (failed === undefined && denied !== undefined) {
-    failed = denied;
-  }
-  if (denied === undefined && failed !== undefined) {
-    denied = failed;
-  }
 
-  // If still undefined, derive from violations
-  if (passed === undefined && allowed === undefined) {
-    if (violatedRules.length > 0) {
-      passed = false;
-      allowed = false;
-    } else {
-      // If no violations and no explicit status, be conservative but reasonable
-      // Check if there might be other indicators
-      passed = true;
-      allowed = true;
-    }
-  }
-
-  if (passed === undefined) passed = allowed ?? false;
-  if (allowed === undefined) allowed = passed;
-  if (failed === undefined) failed = !passed;
-  if (denied === undefined) denied = !allowed;
-
-  // Ensure consistency
-  passed = !!passed;
-  allowed = !!allowed;
-  failed = !passed;
-  denied = !allowed;
+  failed = failed ?? !passed;
+  denied = denied ?? !allowed;
 
   const explanation =
     firstString(raw.explanation, raw.message, raw.reason, raw.summary, raw.error) ??

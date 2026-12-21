@@ -71,6 +71,12 @@ export interface PolicyRuleValidationResult {
   map<T>(transform: (issue: PolicyValidationIssue) => T): T[];
 }
 
+/** Array-compatible validation result that also exposes named result fields. */
+export type PolicyRuleValidationList = PolicyValidationIssue[] & {
+  readonly valid: boolean;
+  readonly issues: readonly PolicyValidationIssue[];
+};
+
 /** Result of {@link PolicyRuleBuilder.safeBuild}. */
 export type PolicyRuleBuildResult =
   | { readonly valid: true; readonly rule: PolicyDraft }
@@ -822,6 +828,7 @@ export class PolicyRuleBuilder {
     return this.fork({ configuration });
   }
 
+  /** Require approval. Alias of {@link requireApproval}. */
   /** Alias of {@link requireApproval}. */
   requiresApproval(required: boolean = true, requiredSignatures?: number): PolicyRuleBuilder {
     return this.requireApproval(required, requiredSignatures);
@@ -880,22 +887,13 @@ export class PolicyRuleBuilder {
    * Validate the accumulated rule without throwing and report **every**
    * problem, so a UI can show all issues at once.
    */
-  validate(): PolicyRuleValidationResult {
+  validate(): PolicyRuleValidationList {
     const issues = collectValidationIssues(this.toCandidate());
-    if (issues.length === 0) {
-      const result = [] as unknown as PolicyRuleValidationResult;
-      Object.defineProperties(result, {
-        valid: { value: true, enumerable: false },
-        issues: { value: [], enumerable: false },
-      });
-      return result;
-    }
-    const result: PolicyRuleValidationResult = {
-      valid: false,
-      issues,
-      some: (predicate) => issues.some(predicate),
-      map: (transform) => issues.map(transform),
-    };
+    const result = issues as PolicyRuleValidationList;
+    Object.defineProperties(result, {
+      valid: { value: issues.length === 0, enumerable: false },
+      issues: { value: issues, enumerable: false },
+    });
     return result;
   }
 

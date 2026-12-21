@@ -189,7 +189,12 @@ export const AgentEventSubscriptionSchema = z.object({
 export const AgentQueryParamsSchema: z.ZodType<ListAgentsParams> = z
   .object({
     page: z.number().int().min(1, 'Expected "page" to be a positive integer').optional(),
-    limit: z.number().int().min(1, 'Expected "limit" to be a positive integer').optional(),
+    limit: z
+      .number()
+      .int('Expected "limit" to be a positive integer')
+      .min(1, 'Expected "limit" to be a positive integer')
+      .max(200, 'Expected "limit" to be no greater than 200')
+      .optional(),
     cursor: nonBlankString.optional(),
     order: z.enum(['asc', 'desc']).optional(),
     status: z

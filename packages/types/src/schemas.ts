@@ -762,7 +762,7 @@ export const AgentMetadataSchema: z.ZodType<AgentMetadata> = z
       ctx.addIssue({
         code: 'custom',
         path: ['stellarAddress'],
-        message: 'Expected "stellarAddress" to be a Stellar public key (G…, 56 characters)',
+        message: 'Expected "stellarAddress" to be a Stellar public key (G…, 52 or 56 characters)',
       });
     }
   });

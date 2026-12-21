@@ -1,9 +1,3 @@
-/**
- * Zod runtime validation schemas for budget threshold and lifecycle DTOs.
- *
- * @module
- */
-
 import { z } from 'zod';
 import { ValidationError } from '@astroid/errors';
 import type {
@@ -20,7 +14,7 @@ export const BudgetAmountSchema = z.union([
   z.number().finite().nonnegative(),
 ]);
 
-/** A Stellar asset code (for example XLM or USDC), or a Stellar contract/issuer identifier. */
+/** A Stellar asset code, contract ID, or issuer identifier. */
 export const BudgetAssetIdentifierSchema = z.string().trim().min(1).max(128).refine(
   (value) =>
     /^[A-Z0-9]{1,12}$/.test(value) ||
@@ -32,17 +26,84 @@ export const BudgetAssetIdentifierSchema = z.string().trim().min(1).max(128).ref
 /** Utilization percentage between 1 and 100. */
 export const BudgetThresholdPercentSchema = z.number().finite().min(1).max(100);
 
+/** Zod schema for budget creation payloads. */
+export const CreateBudgetInputSchema: z.ZodType<CreateBudgetInput> = z.object({
+  name: z.string().trim().min(1),
+  limitAmount: z.union([z.number().positive(), z.string().trim().min(1)]),
+  currency: z.string().trim().min(1).optional(),
+  period: z.enum(['ONE_TIME', 'DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']).optional(),
+  asset: BudgetAssetIdentifierSchema.optional(),
+  parentBudgetId: z.string().trim().min(1).optional(),
+  agentId: z.string().trim().min(1).optional(),
+  rollover: z.boolean().optional(),
+  enabled: z.boolean().optional(),
+});
+
+/** Zod-inferred budget creation payload type. */
+export type ValidatedCreateBudgetInput = z.infer<typeof CreateBudgetInputSchema>;
+
+/** Zod schema for budget update payloads. */
+export const UpdateBudgetInputSchema: z.ZodType<UpdateBudgetInput> = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    limitAmount: z.union([z.number().positive(), z.string().trim().min(1)]).optional(),
+    currency: z.string().trim().min(1).optional(),
+    period: z.enum(['ONE_TIME', 'DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']).optional(),
+    asset: BudgetAssetIdentifierSchema.optional(),
+    rollover: z.boolean().optional(),
+    enabled: z.boolean().optional(),
+  })
+  .refine((input) => Object.keys(input).length > 0, {
+    message: 'At least one budget field must be provided',
+  });
+
+/** Zod-inferred budget update payload type. */
+export type ValidatedUpdateBudgetInput = z.infer<typeof UpdateBudgetInputSchema>;
+
+/** Zod schema for setting budget threshold percentages. */
+export const SetBudgetThresholdsInputSchema: z.ZodType<SetBudgetThresholdsInput> = z
+  .object({
+    thresholds: z
+      .array(z.number().finite().min(0).max(100))
+      .min(1)
+      .refine(
+        (values) => new Set(values).size === values.length,
+        'Threshold percentages must be unique',
+      ),
+  })
+  .strict();
+
+/** Zod-inferred threshold configuration payload type. */
+export type ValidatedSetBudgetThresholdsInput = z.infer<typeof SetBudgetThresholdsInputSchema>;
+
+/** Zod schema for a threshold evaluation or response object. */
+export const BudgetThresholdResponseSchema = z
+  .object({
+    budgetId: z.string().optional(),
+    threshold: z.number().finite().min(0).max(100).optional(),
+    percent: z.number().finite().optional(),
+    reached: z.boolean().optional(),
+    exceeded: z.boolean().optional(),
+    utilization: z.number().finite().min(0).optional(),
+    level: z.enum(['healthy', 'warning', 'critical', 'exceeded', 'unknown']).optional(),
+    thresholds: z.array(z.number().finite().min(0).max(100)).optional(),
+  })
+  .passthrough();
+
+/** Zod-inferred threshold response type. */
+export type BudgetThresholdResponse = z.infer<typeof BudgetThresholdResponseSchema>;
+
 /** Schema for creating a budget. */
 export const CreateBudgetDtoSchema: z.ZodType<CreateBudgetInput> = z.object({
   name: z.string().trim().min(1).max(100),
   limitAmount: BudgetAmountSchema,
   period: z.enum(['ONE_TIME', 'DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']).optional(),
   currency: z.string().trim().min(1).max(128).optional(),
+  asset: BudgetAssetIdentifierSchema.optional(),
   parentBudgetId: z.string().trim().min(1).optional(),
   agentId: z.string().trim().min(1).optional(),
   rollover: z.boolean().optional(),
   enabled: z.boolean().optional(),
-  asset: BudgetAssetIdentifierSchema.optional(),
 });
 
 /** Schema for updating a budget. */
@@ -54,25 +115,27 @@ export const UpdateBudgetDtoSchema: z.ZodType<UpdateBudgetInput> = z
     rollover: z.boolean().optional(),
     enabled: z.boolean().optional(),
   })
-  .refine((value) => Object.values(value).some((entry) => entry !== undefined), {
-    message: 'At least one budget update field must be provided',
+  .refine((input) => Object.keys(input).length > 0, {
+    message: 'At least one budget field must be provided',
   });
 
 /** Schema for creating a threshold alert. */
-export const CreateBudgetThresholdDtoSchema: z.ZodType<CreateBudgetAlertInput> = z.object({
-  thresholdPercent: BudgetThresholdPercentSchema,
-  channel: z.enum(['EMAIL', 'WEBHOOK', 'SLACK', 'DASHBOARD']),
-  target: z.string().trim().optional(),
-  recurring: z.boolean().optional(),
-}).superRefine((value, context) => {
-  if (value.channel !== 'DASHBOARD' && (!value.target || value.target.length === 0)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['target'],
-      message: 'target is required for non-DASHBOARD channels',
-    });
-  }
-});
+export const CreateBudgetThresholdDtoSchema: z.ZodType<CreateBudgetAlertInput> = z
+  .object({
+    thresholdPercent: BudgetThresholdPercentSchema,
+    channel: z.enum(['EMAIL', 'WEBHOOK', 'SLACK', 'DASHBOARD']),
+    target: z.string().trim().optional(),
+    recurring: z.boolean().optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.channel !== 'DASHBOARD' && (!value.target || value.target.length === 0)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['target'],
+        message: 'target is required for non-DASHBOARD channels',
+      });
+    }
+  });
 
 /** Schema for updating a threshold alert. */
 export const UpdateBudgetThresholdDtoSchema: z.ZodType<UpdateBudgetAlertInput> = z.object({
@@ -98,11 +161,14 @@ export type CreateBudgetThresholdDto = z.infer<typeof CreateBudgetThresholdDtoSc
 function validationError(error: z.ZodError, action: string): ValidationError {
   const issue = error.issues[0];
   const field = issue?.path.length ? issue.path.join('.') : 'payload';
-  return new ValidationError(`Invalid budget ${action} payload: ${field} ${issue?.message ?? 'is invalid'}.`, {
-    code: 'BUDGET_VALIDATION_ERROR',
-    status: 400,
-    details: { field, issues: error.issues },
-  });
+  return new ValidationError(
+    `Invalid budget ${action} payload: ${field} ${issue?.message ?? 'is invalid'}.`,
+    {
+      code: 'BUDGET_VALIDATION_ERROR',
+      status: 400,
+      details: { field, issues: error.issues },
+    },
+  );
 }
 
 /** Validate and return a budget creation payload. */

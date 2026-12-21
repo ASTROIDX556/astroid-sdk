@@ -100,7 +100,7 @@ export function isAgentId(value: unknown): value is AgentId {
 }
 
 export function isWalletId(value: unknown): value is WalletId {
-  return typeof value === 'string' && /^(?:wal_|w_)[a-zA-Z0-9_-]+$/.test(value);
+  return typeof value === 'string' && /^w_[a-zA-Z0-9_-]*$/.test(value);
 }
 
 export function isPolicyId(value: unknown): value is PolicyId {
