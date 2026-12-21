@@ -13,11 +13,11 @@ import {
   mapSimulationError,
   mapSimulationFailure,
 } from '../errors.js';
+import {
   parseTransactionSimulationRequest as parseSharedSimulationRequest,
   TransactionSimulationRequestSchema,
   validateTransactionSimulationRequest,
 } from '@astroid/types';
-import { TransactionSimulationError } from '../errors.js';
 import { simulateTransaction } from '../simulation.js';
 
 function buildSampleXdr(): string {
