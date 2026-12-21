@@ -158,3 +158,9 @@ The remote simulation response is parsed into the typed views from
   fields are omitted rather than zero-filled — and a non-object API body
   returns `errorCode: 'MALFORMED_RESPONSE'` instead of crashing.
 
+For code that receives a raw simulation payload, `parseSimulationError(payload)`
+returns a typed `TransactionSimulationError`. It recognizes Horizon result
+codes, Stellar `resultXdr`, and Soroban contract error codes; inspect
+`error.code`, `error.status`, `error.stellarCode`, and `error.subCode` to branch
+on the failure, or use `error.message` for the actionable explanation.
+
