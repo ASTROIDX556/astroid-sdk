@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { isAgentStatus, type Agent, type AgentStatus } from '@astroid/types';
 
-import { queryKeys, useAstroidClient } from '../hooks.js';
+import { queryKeys } from '../query-keys.js';
+import { useAstroidClient } from '../hooks.js';
 
 /* -------------------------------------------------------------------------- */
 /* Public types                                                                */

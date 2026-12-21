@@ -28,10 +28,10 @@ try {
 `RateLimitError` (alias `ApiRateLimitError`) · `InternalServerError` (alias
 `ServerError`) · `NetworkError` · `AstroidTimeoutError`
 
-**Domain** · `PolicyViolationError` · `BudgetExceededError` ·
+**Domain** · `PolicyViolationError` · `AgentPolicyError` · `BudgetExceededError` ·
 `InsufficientFundsError` · `ApprovalRequiredError`
 
-**Stellar** · `InsufficientBalanceError` · `TrustlineMissingError` ·
+**Stellar** · `StellarTransactionError` · `InsufficientBalanceError` · `TrustlineMissingError` ·
 `StellarAuthError` · `SequenceConflictError` · `TransactionExpiredError` ·
 `StellarMalformedError` · `StellarNetworkError`
 
@@ -41,6 +41,11 @@ convenience accessors. `error.isRetryable` tells the core client whether a retry
 is worthwhile. `AstroidTimeoutError extends NetworkError`, and
 `ApiRateLimitError extends RateLimitError`, so the broader guard matches the
 narrower class.
+
+`AgentPolicyError extends PolicyViolationError` and adds `agentId`. The mapping
+helpers return it for the `AGENT_POLICY_VIOLATION` code, and for any generic
+policy rejection whose `details.agentId` names the agent, so agent runtimes can
+pause or re-plan just the affected agent.
 
 ## Mapping helpers
 
@@ -66,15 +71,18 @@ From an API error object:
 ## Stellar mapping
 
 `mapStellarError(body, ctx?)` maps a Horizon/submit-transaction result code to
-the hierarchy. `errorClassForStellarCode(code)`, `stellarCodeToApiError(code)`
-and `extractStellarResultCodes(body)` are the lower-level pieces, with
-`isStellarError(value)` as the matching guard.
+the hierarchy. `parseStellarErrorBody(body, ctx?)` parses nested API error
+envelopes and returns `undefined` for non-Stellar bodies.
+`decodeStellarResultXdr(xdr)` decodes a base64 transaction result XDR without a
+Stellar SDK dependency. `errorClassForStellarCode(code)`,
+`stellarCodeToApiError(code)` and `extractStellarResultCodes(body)` are the
+lower-level pieces, with `isStellarError(value)` as the matching guard.
 
 ## Guards
 
 `isAstroidError` plus one per category: `isAuthenticationError`,
 `isForbiddenError`, `isValidationError`, `isNotFoundError`, `isConflictError`,
-`isPolicyViolationError`, `isInsufficientFundsError`, `isRateLimitError`,
+`isPolicyViolationError`, `isAgentPolicyError`, `isInsufficientFundsError`, `isRateLimitError`,
 `isApiRateLimitError`, `isNetworkError`, `isTimeoutError`, `isServerError`.
 Each narrows `unknown` to its class, so they compose directly in `catch` blocks.
 

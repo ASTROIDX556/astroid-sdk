@@ -35,6 +35,10 @@ import {
 } from './validate.js';
 import { bumpFee } from './feeBump.js';
 import type { FeeBumpConfig } from './feeBump.js';
+import {
+  assertValidPaymentTransactionInput,
+  assertValidTransactionBuildOptions,
+} from './schemas.js';
 
 /* -------------------------------------------------------------------------- */
 /* Public types                                                                */
@@ -255,12 +259,13 @@ export function createBuilder(options: BuildTransactionOptions): TransactionBuil
   assertPassphrase(networkPassphrase);
 
   const numericFee = assertFeeWithinBounds(options.fee ?? '100');
+  const memo = resolveMemo(options);
+  assertValidTransactionBuildOptions(options);
 
   let builder = new TransactionBuilder(source, {
     fee: String(numericFee),
     networkPassphrase,
   });
-  const memo = resolveMemo(options);
   if (memo) builder = builder.addMemo(memo);
   builder = builder.setTimeout(options.timeout ?? 300);
   return builder;
@@ -354,13 +359,17 @@ export function buildPaymentTransaction(options: PaymentTransactionOptions): Tra
   assertValidPositiveAmount(amount, 'amount');
 
   const asset = parseAsset(options.asset);
-  return buildTransaction(options, [
-    Operation.payment({
-      destination: destination.trim(),
-      asset,
-      amount: String(amount),
-    }),
-  ]);
+  const builder = createBuilder(options);
+  assertValidPaymentTransactionInput(options);
+  return builder
+    .addOperation(
+      Operation.payment({
+        destination: destination.trim(),
+        asset,
+        amount: String(amount),
+      }),
+    )
+    .build();
 }
 
 /**

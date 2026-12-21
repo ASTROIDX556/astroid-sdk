@@ -1,7 +1,19 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { queryKeys, useAstroidClient } from '../hooks.js';
+import {
+  useQuery,
+  type UseMutationOptions,
+  type UseMutationResult,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+import { queryKeys } from '../query-keys.js';
+import { useAstroidClient } from '../hooks.js';
+import {
+  useUpdateBudgetThreshold as useUpdateBudgetThresholdMutation,
+  type UpdateBudgetThresholdMutationVariables,
+  type UpdateBudgetThresholdMutationContext,
+} from './use-budget-mutations.js';
 import type {
   Budget,
+  BudgetAlert,
   BudgetExpenditureSummary,
   BudgetExpenditureSummaryParams,
   BudgetUtilization,
@@ -325,4 +337,65 @@ export function useBudgetExpenditureSummary(
     refetchInterval: refetchInterval ?? interval ?? false,
     staleTime,
   });
+}
+
+/**
+ * Budget creation and update mutation hooks.
+ *
+ * Re-exported here so `hooks/useBudget.ts` is the single import path for all
+ * budget hooks, alongside the query hooks below.
+ */
+export {
+  useCreateBudget,
+  type CreateBudgetVariables,
+  type CreateBudgetResponse,
+  type UseCreateBudgetOptions,
+  type UseCreateBudgetResult,
+} from './useCreateBudget.js';
+export {
+  useUpdateBudget,
+  useUpdateBudgetMutation,
+  type UpdateBudgetVariables,
+} from './useUpdateBudget.js';
+
+/** Options accepted by {@link useUpdateBudgetThreshold}. */
+export type UseUpdateBudgetThresholdOptions = Omit<
+  UseMutationOptions<
+    BudgetAlert,
+    Error,
+    UpdateBudgetThresholdMutationVariables,
+    UpdateBudgetThresholdMutationContext
+  >,
+  'mutationFn'
+>;
+
+/**
+ * Update a configured budget threshold alert.
+ *
+ * The mutation optimistically updates matching alert cache entries, rolls back
+ * the cache on failure, and invalidates budget alert/detail/utilization caches
+ * after success.
+ *
+ * @param options Optional TanStack Query mutation callbacks.
+ * @returns A TanStack Query mutation result.
+ *
+ * @example
+ * ```tsx
+ * const updateThreshold = useUpdateBudgetThreshold();
+ * await updateThreshold.mutateAsync({
+ *   budgetId: 'bud_1',
+ *   alertId: 'alert_1',
+ *   input: { thresholdPercent: 90 },
+ * });
+ * ```
+ */
+export function useUpdateBudgetThreshold(
+  options?: UseUpdateBudgetThresholdOptions,
+): UseMutationResult<
+  BudgetAlert,
+  Error,
+  UpdateBudgetThresholdMutationVariables,
+  UpdateBudgetThresholdMutationContext
+> {
+  return useUpdateBudgetThresholdMutation(options);
 }

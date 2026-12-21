@@ -3,8 +3,14 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-base';
 import { HttpClient } from '@astroid/core';
+import {
+  parseTransactionSimulationRequest as parseSharedSimulationRequest,
+  TransactionSimulationRequestSchema,
+  validateTransactionSimulationRequest,
+} from '@astroid/types';
 import { TransactionSimulationError } from '../errors.js';
 import { simulateTransaction } from '../simulation.js';
 
@@ -115,5 +121,52 @@ describe('simulateTransaction wrapper', () => {
     expect(result.viable).toBe(false);
     expect(result.errorCode).toBe('INVALID_ENVELOPE');
     expect(result.error).toBeInstanceOf(TransactionSimulationError);
+  });
+});
+
+describe('transaction simulation request validation', () => {
+  it('validates valid and invalid payloads with the shared Zod schema', () => {
+    const transactionXdr = buildSampleXdr();
+    expect(
+      TransactionSimulationRequestSchema.safeParse({
+        transactionXdr,
+        networkPassphrase: Networks.TESTNET,
+        walletId: 'w_1',
+        agentId: 'agt_1',
+        metadata: { traceId: 'trace_1' },
+      }).success,
+    ).toBe(true);
+
+    const validation = validateTransactionSimulationRequest({ transactionXdr: '' });
+    expect(validation.success).toBe(false);
+    if (!validation.success) {
+      expect(validation.error.issues[0]?.path).toEqual(['transactionXdr']);
+    }
+
+    expect(() => parseSharedSimulationRequest({ transactionXdr: transactionXdr })).not.toThrow();
+    expect(() => parseSharedSimulationRequest({ transactionXdr: '' })).toThrow(ZodError);
+    expect(() =>
+      parseSharedSimulationRequest({ transactionXdr, walletId: '   ' }),
+    ).toThrow(/walletId/);
+    expect(() =>
+      parseSharedSimulationRequest({ transactionXdr, metadata: [] }),
+    ).toThrow(/metadata/);
+  });
+
+  it('returns a structured validation failure before calling the HTTP client', async () => {
+    const transactionXdr = buildSampleXdr();
+    const { http, fetch } = client(async () => jsonResponse({ success: true }));
+
+    const res = await simulateTransaction(transactionXdr, {
+      client: http,
+      networkPassphrase: Networks.TESTNET,
+      walletId: '   ',
+    });
+
+    expect(res.viable).toBe(false);
+    expect(res.errorCode).toBe('VALIDATION_FAILED');
+    expect(res.error).toBeInstanceOf(TransactionSimulationError);
+    expect(res.error?.message).toMatch(/walletId/);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
