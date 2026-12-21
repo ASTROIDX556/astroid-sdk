@@ -342,7 +342,7 @@ describe('serializeQuery', () => {
       zero: 0,
       falseVal: false,
     });
-    expect(result).toBe('search=test&limit=10&active=true&zero=0&falseVal=false');
+    expect(result).toBe('?search=test&limit=10&active=true&zero=0&falseVal=false');
   });
 
   it('omits null and undefined values', () => {
@@ -351,7 +351,7 @@ describe('serializeQuery', () => {
       cursor: null,
       order: undefined,
     });
-    expect(result).toBe('search=test');
+    expect(result).toBe('?search=test');
   });
 
   it('serializes Date objects to ISO-8601 strings', () => {
@@ -359,16 +359,16 @@ describe('serializeQuery', () => {
     const result = serializeQuery({
       startDate: date,
     });
-    expect(result).toBe('startDate=2026-01-01T00%3A00%3A00.000Z');
+    expect(result).toBe('?startDate=2026-01-01T00%3A00%3A00.000Z');
   });
 
   it('serializes arrays according to the configured format', () => {
     const arr = ['USDC', 'EURC'];
     const commaResult = serializeQuery({ asset: arr }, { arrayFormat: 'comma' });
-    expect(commaResult).toBe('asset=USDC%2CEURC');
+    expect(commaResult).toBe('?asset=USDC%2CEURC');
 
     const repeatResult = serializeQuery({ asset: arr }, { arrayFormat: 'repeat' });
-    expect(repeatResult).toBe('asset=USDC&asset=EURC');
+    expect(repeatResult).toBe('?asset=USDC&asset=EURC');
   });
 
   it('ignores empty arrays', () => {
@@ -376,7 +376,7 @@ describe('serializeQuery', () => {
       asset: [],
       search: 'test',
     });
-    expect(result).toBe('search=test');
+    expect(result).toBe('?search=test');
   });
 });
 
