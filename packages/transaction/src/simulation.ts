@@ -28,14 +28,19 @@ import {
   TransactionSimulationError,
   formatSimulationError,
   normalizeTransactionError,
+  parseSimulationError,
 } from './errors.js';
 import { estimateFee } from './fee-estimation.js';
 import type { TransactionValidationCode } from './validator.js';
 import { validateTransactionEnvelope } from './validator.js';
+import { parseTransactionSimulationRequest } from './schemas.js';
 
 export interface SimulationOptions {
   networkPassphrase?: string;
   feeBufferPercentage?: number;
+  walletId?: string;
+  agentId?: string;
+  metadata?: Record<string, unknown>;
   client?: {
     post<T>(path: string, body?: unknown): Promise<{ data: T }>;
   };
@@ -44,6 +49,36 @@ export interface SimulationOptions {
 export interface SimulationRequest {
   transactionXdr: string;
   networkPassphrase?: string;
+  walletId?: string;
+  agentId?: string;
+  metadata?: Record<string, unknown>;
+}
+
+/** Gas or compute estimate reported by the remote simulation service. */
+export interface SimulationGasEstimate {
+  /** Total gas units when the service reports a scalar estimate. */
+  amount?: number | string;
+  /** CPU instruction estimate, when reported by Stellar simulation. */
+  cpuInstructions?: number | string;
+  /** Resource fee estimate in stroops, when reported. */
+  resourceFee?: number | string;
+  /** Unit label supplied by the simulation service. */
+  unit?: string;
+}
+
+/** Asset identity used in a simulated exchange path. */
+export interface SimulationAssetReference {
+  code: string;
+  issuer?: string;
+}
+
+/** One path-payment route and its input/output amounts. */
+export interface SimulationAssetPathBreakdown {
+  sourceAsset?: SimulationAssetReference;
+  destinationAsset?: SimulationAssetReference;
+  amountIn?: number | string;
+  amountOut?: number | string;
+  path: SimulationAssetReference[];
 }
 
 export interface SimulationResult {
@@ -52,6 +87,9 @@ export interface SimulationResult {
   feeBufferPercentage: number;
   isViable: boolean;
   error?: TransactionSimulationError;
+  gasEstimate?: SimulationGasEstimate;
+  policyViolations?: TransactionSimulationPolicyViolation[];
+  assetPaths?: SimulationAssetPathBreakdown[];
   remote?: {
     performed: boolean;
     success: boolean;
@@ -86,16 +124,24 @@ export async function simulateTransactionWithClient(
     xdrString = transactionOrXdr.toXDR();
   }
 
+  const request: SimulationRequest = parseTransactionSimulationRequest({
+    transactionXdr: xdrString,
+    networkPassphrase: options.networkPassphrase ?? Networks.PUBLIC,
+    ...(options.walletId !== undefined ? { walletId: options.walletId } : {}),
+    ...(options.agentId !== undefined ? { agentId: options.agentId } : {}),
+    ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
+  });
+
   try {
-    const response = await options.client.post<unknown>('/transactions/simulate', {
-      transactionXdr: xdrString,
-      networkPassphrase: options.networkPassphrase ?? Networks.PUBLIC,
-    });
+    const response = await options.client.post<unknown>('/transactions/simulate', request);
+    const parsed = parseRemoteSimulation(response.data, xdrString);
     return {
       ...localResult,
+      ...parsed,
+      isViable: localResult.isViable && parsed.success !== false,
       remote: {
         performed: true,
-        success: true,
+        success: parsed.success !== false,
         data: response.data,
       },
     };
@@ -104,15 +150,141 @@ export async function simulateTransactionWithClient(
       transactionXdr: xdrString,
       isSimulation: true,
     });
+    const details = isRecord(err.details);
+    const parsed = parseRemoteSimulation(details, xdrString);
     return {
       ...localResult,
+      ...parsed,
       isViable: false,
       error: err,
       remote: {
         performed: true,
         success: false,
+        ...(details !== undefined ? { data: details } : {}),
       },
     };
+  }
+
+  interface ParsedRemoteSimulation {
+    success?: boolean;
+    gasEstimate?: SimulationGasEstimate;
+    policyViolations?: TransactionSimulationPolicyViolation[];
+    assetPaths?: SimulationAssetPathBreakdown[];
+    error?: TransactionSimulationError;
+  }
+
+  function parseRemoteSimulation(payload: unknown, transactionXdr: string): ParsedRemoteSimulation {
+    const envelope = isRecord(payload);
+    const errorEnvelope = isRecord(envelope?.error);
+    const record =
+      isRecord(errorEnvelope?.details) ?? isRecord(envelope?.details) ?? envelope;
+    if (!record) return {};
+
+    const gasEstimate = parseGasEstimate(record.gasEstimate ?? record.gas ?? record.resourceUsage);
+    const policyRecord = isRecord(record.policyEvaluation) ?? isRecord(record.policy);
+    const policyViolations = parsePolicyViolations(
+      record.policyViolations ?? policyRecord?.violations ?? record.violations,
+    );
+    const assetPaths = parseAssetPaths(record.assetPaths ?? record.assetPathBreakdown ?? record.paths);
+    const explicitlyRejected =
+      record.success === false ||
+      record.allowed === false ||
+      policyRecord?.allowed === false ||
+      (policyViolations?.length ?? 0) > 0 ||
+      record.status === 'failed' ||
+      record.status === 'policy_violation';
+
+    const parsed: ParsedRemoteSimulation = {};
+    if (typeof record.success === 'boolean') parsed.success = record.success;
+    else if (explicitlyRejected) parsed.success = false;
+    if (gasEstimate !== undefined) parsed.gasEstimate = gasEstimate;
+    if (policyViolations !== undefined) parsed.policyViolations = policyViolations;
+    if (assetPaths !== undefined) parsed.assetPaths = assetPaths;
+
+    if (explicitlyRejected) {
+      const errorRecord = isRecord(record.error);
+      const message =
+        (typeof record.error === 'string' ? record.error : undefined) ??
+        firstString(errorRecord?.message, record.message) ??
+        policyViolations?.[0]?.message ??
+        'Remote transaction simulation rejected the transaction';
+      parsed.error = new TransactionSimulationError(message, {
+        code: policyViolations?.length ? 'POLICY_VIOLATION' : 'SIMULATION_FAILED',
+        transactionXdr,
+        details: record,
+      });
+    }
+    return parsed;
+  }
+
+  function parseGasEstimate(value: unknown): SimulationGasEstimate | undefined {
+    if (typeof value === 'number' || typeof value === 'string') {
+      return { amount: value };
+    }
+    const record = isRecord(value);
+    if (!record) return undefined;
+    const estimate: SimulationGasEstimate = {};
+    for (const key of ['amount', 'gas', 'estimatedGas', 'cpuInstructions', 'resourceFee'] as const) {
+      const metric = record[key];
+      if (typeof metric === 'number' || typeof metric === 'string') {
+        if (key === 'gas' || key === 'estimatedGas') estimate.amount = metric;
+        else estimate[key] = metric;
+      }
+    }
+    if (typeof record.unit === 'string') estimate.unit = record.unit;
+    return Object.keys(estimate).length > 0 ? estimate : undefined;
+  }
+
+  function parsePolicyViolations(value: unknown): TransactionSimulationPolicyViolation[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const violations = value.flatMap((entry): TransactionSimulationPolicyViolation[] => {
+      const record = isRecord(entry);
+      if (!record) return [];
+      const message = firstString(record.message, record.reason, record.detail);
+      const policyId = firstString(record.policyId, record.ruleId, record.id);
+      if (message === undefined && policyId === undefined) return [];
+      return [{ policyId: policyId ?? 'unknown', message: message ?? 'Policy check failed.' }];
+    });
+    return violations.length > 0 ? violations : undefined;
+  }
+
+  function parseAssetPaths(value: unknown): SimulationAssetPathBreakdown[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const paths = value.flatMap((entry): SimulationAssetPathBreakdown[] => {
+      const record = isRecord(entry);
+      if (!record) return [];
+      const rawPath = record.path ?? record.assets ?? record.hops;
+      if (!Array.isArray(rawPath)) return [];
+      const path = rawPath.map(parseAssetReference).filter(
+        (asset): asset is SimulationAssetReference => asset !== undefined,
+      );
+      if (path.length === 0) return [];
+      const result: SimulationAssetPathBreakdown = { path };
+      const sourceAsset = parseAssetReference(record.sourceAsset ?? record.assetIn);
+      const destinationAsset = parseAssetReference(record.destinationAsset ?? record.assetOut);
+      if (sourceAsset) result.sourceAsset = sourceAsset;
+      if (destinationAsset) result.destinationAsset = destinationAsset;
+      for (const key of ['amountIn', 'amountOut'] as const) {
+        const amount = record[key];
+        if (typeof amount === 'number' || typeof amount === 'string') result[key] = amount;
+      }
+      return [result];
+    });
+    return paths.length > 0 ? paths : undefined;
+  }
+
+  function parseAssetReference(value: unknown): SimulationAssetReference | undefined {
+    if (typeof value === 'string' && value.trim().length > 0) return { code: value };
+    const record = isRecord(value);
+    if (!record || typeof record.code !== 'string' || record.code.trim().length === 0) return undefined;
+    return {
+      code: record.code,
+      ...(typeof record.issuer === 'string' ? { issuer: record.issuer } : {}),
+    };
+  }
+
+  function firstString(...values: unknown[]): string | undefined {
+    return values.find((value): value is string => typeof value === 'string' && value.length > 0);
   }
 }
 
@@ -912,18 +1084,36 @@ export async function simulateTransaction(
             (parsed.diagnostics?.stellarCode !== undefined
               ? `Transaction failed with result code "${parsed.diagnostics.stellarCode}".`
               : 'Remote simulation reported a failed outcome.');
+          const errorCode =
+            parseSimulationErrorCode(
+              raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code'),
+            ) ?? 'SIMULATION_FAILED';
+          const error = parseSimulationError(raw, {
+            code: errorCode,
+            fallbackMessage: 'Remote simulation reported a failed outcome.',
+            transactionXdr: xdr,
+            status: 400,
+          });
+          remote.errorCode = error.code;
+          remote.errorMessage = error.message;
         } else if (parsed.status === 'fee_bump_required') {
           remote.errorCode = 'FEE_BUMP_REQUIRED';
           remote.errorMessage =
             parsed.feeBumpSuggestion?.reason ??
             'The simulation indicates a higher fee (fee bump) is required.';
         } else if (raw.success === false) {
-          remote.errorCode =
-            parseSimulationErrorCode(raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code')) ??
-            'SIMULATION_FAILED';
-          remote.errorMessage =
-            formatSimulationError(raw) ||
-            'Remote simulation reported a failed outcome.';
+          const errorCode =
+            parseSimulationErrorCode(
+              raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code'),
+            ) ?? 'SIMULATION_FAILED';
+          const error = parseSimulationError(raw, {
+            code: errorCode,
+            fallbackMessage: 'Remote simulation reported a failed outcome.',
+            transactionXdr: xdr,
+            status: 400,
+          });
+          remote.errorCode = error.code;
+          remote.errorMessage = error.message;
         }
         // A reported minimum fee above the current bid must not be silently
         // swallowed either, even when the backend kept `success: true`: at the
@@ -1017,13 +1207,11 @@ export async function simulateTransaction(
       result.errorMessage = remote.errorMessage;
       if (result.errorCode !== undefined && result.errorMessage !== undefined) {
         result.failureReasons = withLeadingReason(remote.failureReasons, result.errorMessage);
-        result.error = new TransactionSimulationError(result.errorMessage, {
+        result.error = parseSimulationError(remote.data ?? {}, {
           code: result.errorCode,
+          fallbackMessage: result.errorMessage,
           status: 400,
           transactionXdr: xdr,
-          stellarCode: remote.diagnostics?.stellarCode,
-          operationCode: remote.diagnostics?.operationCode,
-          operationResultCodes: remote.diagnostics?.operationResultCodes,
           details: {
             policyEvaluation: remote.policyEvaluation,
             violations: remote.policyEvaluation?.violations,

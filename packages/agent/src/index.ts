@@ -15,6 +15,9 @@
 export {
   AgentResource,
   AgentsResource,
+  createAgent,
+  getAgent,
+  listAgents,
   DEFAULT_BATCH_STATUS_CONCURRENCY,
   partitionAgentStatuses,
   type AgentListParams,
@@ -25,6 +28,11 @@ export {
   type PartitionedAgentStatuses,
 } from './agent.js';
 export { AstroidValidationError } from './errors.js';
+export {
+  sanitizeAgentId,
+  sanitizeCreateAgentParams,
+  sanitizeListAgentsParams,
+} from './sanitize.js';
 export {
   // CreateAgentDto guards
   validateCreateAgentParams,
@@ -51,9 +59,17 @@ export {
   CreateAgentParamsSchema,
   UpdateAgentParamsSchema,
   AgentQueryParamsSchema,
+  AgentLifecycleEventTypeSchema,
+  AgentLifecycleEventPayloadSchema,
+  AgentLifecycleEventSchema,
+  ListAgentEventsParamsSchema,
+  AgentEventSubscriptionOptionsSchema,
+  AgentEventSubscriptionSchema,
   parseCreateAgentParams,
   parseUpdateAgentParams,
   parseAgentQueryParams,
+  parseListAgentEventsParams,
+  parseAgentEventSubscriptionOptions,
   assertValidCreateAgentSchema,
   assertValidUpdateAgentSchema,
   assertValidAgentQueryParams,
@@ -62,6 +78,12 @@ export {
   type CreateAgentParamsInput,
   type UpdateAgentParamsInput,
   type AgentQueryParams,
+  type AgentLifecycleEventDtoType,
+  type AgentLifecycleEventPayloadDto,
+  type AgentLifecycleEventDto,
+  type ListAgentEventsParamsInput,
+  type AgentEventSubscriptionOptionsInput,
+  type AgentEventSubscriptionDto,
 } from './schemas.js';
 export {
   hasAgentScope,

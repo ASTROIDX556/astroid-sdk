@@ -297,4 +297,36 @@ describe('tracing headers on fetch calls (issue #255)', () => {
 
     expect(new Set(seen).size).toBe(3);
   });
+
+  it('keeps generated request and correlation IDs stable across retry attempts', async () => {
+    const requestIds: string[] = [];
+    const correlationIds: string[] = [];
+    let attempts = 0;
+    const mockFetch = vi.fn().mockImplementation(async (_url: string | URL, opts?: RequestInit) => {
+      const headers = (opts?.headers as Record<string, string>) ?? {};
+      requestIds.push(headers[REQUEST_ID_HEADER] ?? '');
+      correlationIds.push(headers[X_CORRELATION_ID_HEADER] ?? '');
+      attempts++;
+      return attempts === 1
+        ? jsonResponse({ error: { code: 'UNAVAILABLE', message: 'try again' } }, 503)
+        : jsonResponse({ data: { id: 'w1' } });
+    });
+
+    const client = new Astroid({
+      apiKey: 'sk_test',
+      baseUrl: 'https://api.test/v1',
+      fetch: mockFetch as unknown as typeof fetch,
+      retries: 1,
+      minTimeout: 1,
+      jitter: false,
+    });
+
+    await client.http.get('/wallets/w1');
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(requestIds[0]).toMatch(UUID_V4_RE);
+    expect(requestIds[1]).toBe(requestIds[0]);
+    expect(correlationIds[0]).toMatch(UUID_V4_RE);
+    expect(correlationIds[1]).toBe(correlationIds[0]);
+  });
 });

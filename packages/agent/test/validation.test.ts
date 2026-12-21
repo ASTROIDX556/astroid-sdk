@@ -16,7 +16,7 @@ describe('validateAgentConfig — input validation and helper utilities (#462)',
     },
   };
 
-  const sampleStellarAddress = `G${'A'.repeat(51)}`;
+  const sampleStellarAddress = `G${'A'.repeat(55)}`;
 
   const validFullConfig = {
     name: 'ArbitrageBot',

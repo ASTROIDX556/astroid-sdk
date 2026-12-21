@@ -14,6 +14,8 @@ import {
   NotFoundError,
   ConflictError,
   PolicyViolationError,
+  AgentPolicyError,
+  AGENT_POLICY_VIOLATION_CODE,
   InsufficientFundsError,
   BudgetExceededError,
   ApprovalRequiredError,
@@ -61,6 +63,15 @@ export function createErrorFromResponse(response: RawHttpResponse): AstroidError
   }
 
   const options: AstroidErrorOptions = { status, details, code: typeof body.code === 'string' ? body.code : `HTTP_${status}` };
+
+  if (status === 400 || status === 403 || status === 422) {
+    if (
+      body?.code === AGENT_POLICY_VIOLATION_CODE ||
+      ((body?.code === 'POLICY_VIOLATION' || body?.policyId) && typeof body?.agentId === 'string')
+    ) {
+      return new AgentPolicyError(message, options);
+    }
+  }
 
   if (status === 400 || status === 422) {
     if (body?.code === 'POLICY_VIOLATION' || body?.policyId) {

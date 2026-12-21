@@ -48,6 +48,7 @@ import {
   errorClassForCode,
   type AstroidErrorOptions,
 } from './index.js';
+import { refineAgentPolicyClass } from './classes.js';
 
 /* -------------------------------------------------------------------------- */
 /* HTTP status → error class                                                   */
@@ -229,9 +230,9 @@ export function mapStatusToError(
 
   // 1. Body code wins — it is the most specific signal.
   if (envelope) {
-    const MappedErrorClass = errorClassForCode(envelope.code);
-    const ErrorClass = MappedErrorClass === AstroidError ? ApiError : MappedErrorClass;
     const details = { ...(envelope.details ?? {}), ...(context.details ?? {}) };
+    const MappedErrorClass = refineAgentPolicyClass(errorClassForCode(envelope.code), details);
+    const ErrorClass = MappedErrorClass === AstroidError ? ApiError : MappedErrorClass;
     return new ErrorClass(resolvedMessage, {
       code: envelope.code,
       status,

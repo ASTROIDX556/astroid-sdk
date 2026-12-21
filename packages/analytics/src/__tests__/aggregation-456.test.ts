@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { aggregateTimeSeries, groupTimeSeriesData } from '../aggregation.js';
+import { groupTimeSeriesByInterval } from '../time-series-helpers.js';
 import { aggregateTimeSeries as aggregateTimeSeriesFromIndex } from '../index.js';
 
 describe('aggregateTimeSeries and groupTimeSeriesData (Issue #456)', () => {
@@ -72,5 +73,35 @@ describe('aggregateTimeSeries and groupTimeSeriesData (Issue #456)', () => {
     const result = groupTimeSeriesData(data, 'day', true);
     expect(result).toHaveLength(3);
     expect(result[1]!.volume).toBe('0'); // Oct 2 zero filled
+  });
+
+  it('normalizes offset timestamps to UTC hourly, daily, and Monday-based weekly buckets', () => {
+    const point = [{ timestamp: '2026-10-21T00:30:00+02:00', volume: '12.5' }];
+
+    expect(groupTimeSeriesByInterval(point, { interval: 'hour' })[0]?.timestamp).toBe(
+      '2026-10-20T22:00:00.000Z',
+    );
+    expect(groupTimeSeriesByInterval(point, { interval: 'day' })[0]?.timestamp).toBe(
+      '2026-10-20T00:00:00.000Z',
+    );
+    expect(groupTimeSeriesByInterval(point, { interval: 'week' })[0]?.timestamp).toBe(
+      '2026-10-19T00:00:00.000Z',
+    );
+  });
+
+  it('zero-fills empty windows with timezone-offset boundaries', () => {
+    const result = groupTimeSeriesByInterval([], {
+      interval: 'day',
+      zeroFill: true,
+      startDate: '2026-10-01T02:00:00+02:00',
+      endDate: '2026-10-04T02:00:00+02:00',
+    });
+
+    expect(result.map((bucket) => bucket.timestamp)).toEqual([
+      '2026-10-01T00:00:00.000Z',
+      '2026-10-02T00:00:00.000Z',
+      '2026-10-03T00:00:00.000Z',
+    ]);
+    expect(result.totalVolume).toBe('0');
   });
 });

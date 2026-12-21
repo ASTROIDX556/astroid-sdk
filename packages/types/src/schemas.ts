@@ -22,7 +22,13 @@
 
 import { z } from 'zod';
 
-import type { AgentInitialBudget, AgentMetadata, CreateAgentDto, UpdateAgentDto } from './agent.js';
+import type {
+  AgentInitialBudget,
+  AgentMetadata,
+  CreateAgentDto,
+  ListAgentsParams,
+  UpdateAgentDto,
+} from './agent.js';
 import { POLICY_REASON_CODE_VALUES } from './policy.js';
 import type { TransactionSimulationResponse } from './transaction-simulation.js';
 
@@ -276,6 +282,12 @@ export const AgentSchema = z.object({
  */
 export type InferredAgent = z.infer<typeof AgentSchema>;
 
+/** Runtime validator for an agent entity returned by an API response. */
+export const AgentResponseSchema = AgentSchema;
+
+/** Inferred TypeScript type for {@link AgentResponseSchema}. */
+export type AgentResponse = z.infer<typeof AgentResponseSchema>;
+
 /** Wallet entity. */
 export const WalletSchema = z.object({
   id: z.string(),
@@ -497,6 +509,28 @@ export const PolicySimulationEvaluationSchema = z.object({
   explanation: z.string(),
 });
 
+/** Budget alert subscription entity. */
+export const BudgetAlertSchema = z.object({
+  id: z.string(),
+  budgetId: z.string(),
+  organizationId: z.string(),
+  /** Utilization percentage (`1`–`1000`) at which the alert fires. */
+  thresholdPercent: z.number(),
+  /** Where the notification is delivered. */
+  channel: z.enum(['EMAIL', 'WEBHOOK', 'SLACK', 'DASHBOARD']),
+  /** Channel-specific destination: a URL for `WEBHOOK`, an email address for
+   * `EMAIL`, a channel id for `SLACK`. Ignored for `DASHBOARD`. */
+  target: z.string(),
+  /** Current status. */
+  status: z.enum(['ACTIVE', 'PAUSED', 'TRIGGERED']),
+  /** Whether the alert re-arms after the budget period resets. */
+  recurring: z.boolean(),
+  /** Last time this alert fired, if ever. */
+  lastTriggeredAt: z.string().nullish(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
 /** Budget entity. */
 export const BudgetSchema = z.object({
   id: z.string(),
@@ -519,6 +553,9 @@ export const BudgetSchema = z.object({
 
 /** The TypeScript type inferred from {@link BudgetSchema} (issue #265). */
 export type InferredBudget = z.infer<typeof BudgetSchema>;
+
+/** The TypeScript type inferred from {@link BudgetAlertSchema} (issue #659). */
+export type InferredBudgetAlert = z.infer<typeof BudgetAlertSchema>;
 
 /** Budget history entry. */
 export const BudgetHistoryEntrySchema = z.object({
@@ -691,7 +728,7 @@ export const SimulatePolicyInputSchema = z.object({
  * accepted at one SDK boundary is accepted at the others. The base-32 alphabet
  * excludes `0`, `1`, `8` and `9`, which are not valid StrKey characters.
  */
-export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{55}$/;
+export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7](?:[A-Z2-7]{50}|[A-Z2-7]{54})$/;
 
 /**
  * Non-negative decimal amount, e.g. `"0"`, `"500"` or `"1000.00"`.
@@ -717,7 +754,7 @@ function isNonBlankString(value: unknown): value is string {
 export const StellarPublicKeySchema = z
   .string()
   .refine((value) => STELLAR_PUBLIC_KEY_PATTERN.test(value.trim()), {
-    message: 'Expected a Stellar public key starting with "G" and 56 characters long',
+    message: 'Expected a Stellar public key starting with "G" (52 or 56 characters)',
   });
 
 /** A non-negative decimal amount string (e.g. `"1000.00"`). */
@@ -868,6 +905,20 @@ export const UpdateAgentDtoSchema: z.ZodType<UpdateAgentDto> = z
   .refine((value) => UPDATE_AGENT_DTO_FIELDS.some((field) => value[field] !== undefined), {
     message: `At least one of ${UPDATE_AGENT_DTO_FIELDS.join(', ')} must be provided`,
   });
+
+/** Strict schema for {@link ListAgentsParams} query filters. */
+export const ListAgentsParamsSchema: z.ZodType<ListAgentsParams> = z.object({
+  page: z.number().int().positive().optional(),
+  limit: z.number().int().positive().max(100).optional(),
+  cursor: z.string().min(1).optional(),
+  order: z.enum(['asc', 'desc']).optional(),
+  status: AgentStatusSchema.optional(),
+  role: AgentRoleSchema.optional(),
+  tag: z.string().min(1).optional(),
+  search: z.string().min(1).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+});
 
 /**
  * Non-throwing type guard for {@link CreateAgentDto}.

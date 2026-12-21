@@ -1,17 +1,12 @@
 import { useContext } from 'react';
 import {
   useMutation,
-  useQuery,
   type QueryClient,
   type UseMutationResult,
-  type UseQueryResult,
 } from '@tanstack/react-query';
 import { AstroidClientContext } from './provider.js';
 import type { Astroid } from '@astroid/client';
 import type {
-  Agent,
-  Paginated,
-  PaginationParams,
   PolicySimulationRequest,
   PolicySimulationResult,
 } from '@astroid/types';
@@ -27,6 +22,12 @@ export {
   type UpdateAgentStatusVariables,
   type UpdateAgentMetadataVariables,
 } from './hooks/useAgents.js';
+export {
+  useAgents,
+  useAgent,
+  type UseAgentsOptions,
+  type UseAgentOptions,
+} from './hooks/useAgentQueries.js';
 export { useAgentMutations, type UseAgentMutationsResult } from './hooks/useAgentMutations.js';
 export {
   snapshotAgentCache,
@@ -217,29 +218,6 @@ export const invalidateQueries = {
     return queryClient.invalidateQueries({ queryKey: queryKeys.transactions.detail(id) });
   },
 };
-
-/**
- * Fetch a paginated list of agents.
- */
-export function useAgents(params?: PaginationParams): UseQueryResult<Paginated<Agent>, Error> {
-  const astroid = useAstroidClient();
-  return useQuery({
-    queryKey: queryKeys.agents.list(params),
-    queryFn: () => astroid.agents.list(params),
-  });
-}
-
-/**
- * Fetch a single agent by ID.
- */
-export function useAgent(id: string | undefined): UseQueryResult<Agent, Error> {
-  const astroid = useAstroidClient();
-  return useQuery({
-    queryKey: queryKeys.agents.detail(id ?? ''),
-    queryFn: () => astroid.agents.get(id as string),
-    enabled: Boolean(id),
-  });
-}
 
 /**
  * Mutation hook to simulate a policy against a proposed transaction.

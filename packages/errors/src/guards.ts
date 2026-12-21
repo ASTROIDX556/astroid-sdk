@@ -39,6 +39,7 @@ import {
   NetworkError,
   NotFoundError,
   PolicyViolationError,
+  AgentPolicyError,
   RateLimitError,
   ApiRateLimitError,
   ValidationError,
@@ -95,6 +96,24 @@ export function isConflictError(value: unknown): value is ConflictError {
  */
 export function isPolicyViolationError(value: unknown): value is PolicyViolationError {
   return value instanceof PolicyViolationError;
+}
+
+/**
+ * An agent-scoped policy blocked the request.
+ *
+ * {@link AgentPolicyError} extends {@link PolicyViolationError}, so
+ * {@link isPolicyViolationError} matches it too — use this guard when the
+ * caller needs to react to the specific agent (`err.agentId`).
+ *
+ * @example
+ * ```ts
+ * if (isAgentPolicyError(err)) {
+ *   await pauseAgent(err.agentId);
+ * }
+ * ```
+ */
+export function isAgentPolicyError(value: unknown): value is AgentPolicyError {
+  return value instanceof AgentPolicyError;
 }
 
 /** The source account lacks sufficient funds. */

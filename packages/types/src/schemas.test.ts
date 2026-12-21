@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   AgentSchema,
+  AgentResponseSchema,
+  type AgentResponse,
   WalletSchema,
   PolicySchema,
   BudgetSchema,
@@ -219,6 +221,12 @@ describe('Zod schemas — valid payloads', () => {
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   };
+
+  it('AgentResponseSchema validates a correct API agent response', () => {
+    expect(AgentResponseSchema.safeParse(validAgent).success).toBe(true);
+    const response: AgentResponse = AgentResponseSchema.parse(validAgent);
+    expect(response.name).toBe('Finance Bot');
+  });
 
   it('AgentSchema validates a correct agent', () => {
     const result = AgentSchema.safeParse(validAgent);
