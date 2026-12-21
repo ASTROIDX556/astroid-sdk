@@ -99,6 +99,7 @@ export const CreateBudgetDtoSchema: z.ZodType<CreateBudgetInput> = z.object({
   limitAmount: BudgetAmountSchema,
   period: z.enum(['ONE_TIME', 'DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']).optional(),
   currency: z.string().trim().min(1).max(128).optional(),
+  asset: BudgetAssetIdentifierSchema.optional(),
   parentBudgetId: z.string().trim().min(1).optional(),
   agentId: z.string().trim().min(1).optional(),
   rollover: z.boolean().optional(),
