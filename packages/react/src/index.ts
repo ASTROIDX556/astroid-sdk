@@ -2,7 +2,6 @@ export { AstroidProvider, type AstroidProviderProps } from './provider.js';
 export {
   useUpdateBudget as useBudgetMutation,
   useAllocateBudget,
-  useUpdateBudgetThreshold,
   invalidateBudgetMutations,
   type UpdateBudgetMutationVariables,
   type AllocateBudgetVariables,
@@ -102,10 +101,20 @@ export {
   type UseCreateBudgetOptions,
   type UseCreateBudgetResult,
 } from './hooks/use-budgets.js';
+/**
+ * Budget query and threshold mutation hooks.
+ *
+ * @example
+ * ```tsx
+ * const mutation = useUpdateBudgetThreshold();
+ * await mutation.mutateAsync({ budgetId, alertId, input: { thresholdPercent: 90 } });
+ * ```
+ */
 export {
   useBudget,
   useBudgetUtilization,
   useBudgetThreshold,
+  useUpdateBudgetThreshold,
   useBudgetExpenditureSummary,
   budgetExpenditureKeys,
   type BudgetThresholdResult,
@@ -113,6 +122,7 @@ export {
   type UseBudgetExpenditureSummaryOptions,
   type UseBudgetQueryOptions,
   type UseBudgetThresholdOptions,
+  type UseUpdateBudgetThresholdOptions,
 } from './hooks/use-budget.js';
 export {
   useBudgetAlerts,
