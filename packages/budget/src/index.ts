@@ -21,6 +21,7 @@ export {
   type CreateBudgetThresholdDto,
 } from './schemas.js';
 
+export * from "./threshold-notifications.js";
 // `metrics.ts`/`validation.ts` both define `SpendRequest`, and `metrics.ts`/
 // `utils.ts` both export `calculateUtilization` with different signatures
 // (spent/limit vs. BigInt-safe per-asset allocation) — re-export explicitly,
