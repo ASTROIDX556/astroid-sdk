@@ -51,6 +51,66 @@ export class PolicyViolationError extends AstroidError {
   }
 }
 
+/**
+ * Error code the API uses for policy rejections scoped to a single agent.
+ * Mapped to {@link AgentPolicyError}.
+ */
+export const AGENT_POLICY_VIOLATION_CODE = 'AGENT_POLICY_VIOLATION';
+
+/**
+ * An agent-scoped policy blocked the request.
+ *
+ * Raised when a policy attached to a specific agent (rather than an
+ * organization-wide rule) rejects an action — for example a per-agent spending
+ * cap, an allow-list of counterparties, or a capability the agent was never
+ * granted. The API reports this with the `AGENT_POLICY_VIOLATION` code, or with
+ * a generic policy code whose `details.agentId` names the agent.
+ *
+ * Extends {@link PolicyViolationError}, so existing `instanceof
+ * PolicyViolationError` checks keep matching while agent runtimes can branch on
+ * the narrower class to pause or re-plan just the affected agent.
+ *
+ * @example
+ * ```ts
+ * try {
+ *   await astroid.transactions.create(input);
+ * } catch (err) {
+ *   if (err instanceof AgentPolicyError) {
+ *     console.warn(`Agent ${err.agentId} blocked by ${err.policyId}: ${err.rule}`);
+ *   }
+ * }
+ * ```
+ */
+export class AgentPolicyError extends PolicyViolationError {
+  /** The agent whose policy rejected the request, when the API reports it. */
+  readonly agentId?: string;
+
+  constructor(message: string, options?: AstroidErrorOptions) {
+    super(message, { code: AGENT_POLICY_VIOLATION_CODE, ...(options ?? {}) });
+    const agentId = this.details?.agentId;
+    this.agentId = typeof agentId === 'string' ? agentId : undefined;
+  }
+}
+
+/**
+ * Narrow a resolved error class to {@link AgentPolicyError} when a generic
+ * policy rejection is scoped to one agent (`details.agentId` is a string).
+ *
+ * Internal helper shared by the mapping utilities so the envelope-code and
+ * status paths agree; not part of the public entrypoint.
+ *
+ * @internal
+ */
+export function refineAgentPolicyClass(
+  ErrorClass: typeof AstroidError,
+  details: Record<string, unknown> | undefined,
+): typeof AstroidError {
+  if (ErrorClass === PolicyViolationError && typeof details?.agentId === 'string') {
+    return AgentPolicyError;
+  }
+  return ErrorClass;
+}
+
 /** A transaction was blocked because the source account lacks sufficient funds. */
 export class InsufficientFundsError extends AstroidError {}
 

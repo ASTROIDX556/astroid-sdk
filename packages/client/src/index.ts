@@ -29,6 +29,7 @@ import {
   SDK_VERSION,
   type AstroidClientConfig as CoreClientConfig,
   type AstroidResponse,
+  type BackoffStrategy,
   type Middleware,
   type QueryValue,
   type RequestOptions,
@@ -137,6 +138,8 @@ export interface AstroidClientConfig extends CoreClientConfig {
    * Default `true`; set to `false` for deterministic delays.
    */
   jitter?: boolean;
+  /** Optional custom delay strategy; returned delays are capped at maxDelayMs. */
+  backoffStrategy?: BackoffStrategy;
   /**
    * Base retry delay in ms. Legacy alias for {@link AstroidClientConfig.minTimeout}.
    * @deprecated Prefer `minTimeout` or `baseDelay`.
@@ -746,6 +749,7 @@ export class Astroid {
 }
 
 export default Astroid;
+export type { BackoffStrategy, BackoffStrategyContext } from '@astroid/core';
 export { Astroid as AstroidClient, Astroid as AstroidHttpClient, HttpClient };
 
 /**
@@ -774,6 +778,7 @@ function normalizeConfig(config: AstroidClientConfig): CoreClientConfig {
     retryableStatuses,
     retryableStatusCodes,
     jitter,
+    backoffStrategy,
     retry,
     retryPolicy,
     retryOptions,
@@ -792,6 +797,7 @@ function normalizeConfig(config: AstroidClientConfig): CoreClientConfig {
   const resolvedStatuses = retryableStatuses ?? retryableStatusCodes;
   if (resolvedStatuses !== undefined) shorthand.retryableStatuses = resolvedStatuses;
   if (jitter !== undefined) shorthand.jitter = jitter;
+  if (backoffStrategy !== undefined) shorthand.backoffStrategy = backoffStrategy;
 
   const rawRetry = retry ?? retryPolicy ?? retryOptions;
 
@@ -988,6 +994,7 @@ export {
   parseErrorResponse,
   parseErrorBody,
   type ParsedError,
+  type ApiErrorEnvelope,
 } from './errors.js';
 export { createErrorParserMiddleware } from './error-parser-middleware.js';
 // removed duplicate export of createCorrelationMiddleware

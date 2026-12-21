@@ -18,10 +18,13 @@
  */
 
 import {
+  AGENT_LIFECYCLE_EVENT_TYPE_VALUES,
   AGENT_ROLE_VALUES,
   AGENT_STATUS_VALUES,
   CreateAgentDtoSchema,
+  IsoDateTimeSchema,
   UpdateAgentDtoSchema,
+  type AgentLifecycleEventType as AgentLifecycleEventTypeValue,
   type AgentRole,
   type AgentStatus,
   type CreateAgentParams,
@@ -52,14 +55,93 @@ export const CreateAgentParamsSchema: z.ZodType<CreateAgentParams> = CreateAgent
  */
 export const UpdateAgentParamsSchema: z.ZodType<UpdateAgentParams> = UpdateAgentDtoSchema;
 
-/* -------------------------------------------------------------------------- */
-/* Query schema                                                                */
-/* -------------------------------------------------------------------------- */
-
 /** A non-blank string, trimmed by the caller where relevant. */
 const nonBlankString = z.string().refine((value) => value.trim() !== '', {
   message: 'Expected a non-blank string',
 });
+
+/* -------------------------------------------------------------------------- */
+/* Lifecycle event schemas                                                     */
+/* -------------------------------------------------------------------------- */
+
+/** Schema for the supported agent lifecycle event names. */
+const lifecycleEventTypes: ReadonlySet<string> = new Set(AGENT_LIFECYCLE_EVENT_TYPE_VALUES);
+export const AgentLifecycleEventTypeSchema = z
+  .string()
+  .refine((value): value is AgentLifecycleEventTypeValue => lifecycleEventTypes.has(value), {
+    message: 'Expected a supported agent lifecycle event type',
+  });
+
+/** Schema for lifecycle event payload metadata. */
+export const AgentLifecycleEventPayloadSchema = z.object({
+  agentId: z.string().trim().min(1, 'Expected a non-blank agent id'),
+  organizationId: z.string().trim().min(1, 'Expected a non-blank organization id'),
+  occurredAt: IsoDateTimeSchema,
+  details: z.record(z.string(), z.unknown()).optional(),
+});
+
+/** Schema for a lifecycle event returned by the agent event endpoints. */
+export const AgentLifecycleEventSchema = z
+  .object({
+    id: z.string().trim().min(1, 'Expected a non-blank event id'),
+    type: AgentLifecycleEventTypeSchema,
+    agentId: z.string().trim().min(1, 'Expected a non-blank agent id'),
+    organizationId: z.string().trim().min(1, 'Expected a non-blank organization id'),
+    occurredAt: IsoDateTimeSchema,
+    payload: AgentLifecycleEventPayloadSchema,
+  })
+  .superRefine((event, context) => {
+    for (const field of ['agentId', 'organizationId', 'occurredAt'] as const) {
+      if (event.payload[field] !== event[field]) {
+        context.addIssue({
+          code: 'custom',
+          path: ['payload', field],
+          message: `Expected payload ${field} to match the event`,
+        });
+      }
+    }
+  });
+
+/** Schema for event listing filters and pagination. */
+export const ListAgentEventsParamsSchema = z
+  .object({
+    page: z.number().int().min(1).optional(),
+    limit: z.number().int().min(1).optional(),
+    cursor: nonBlankString.optional(),
+    order: z.enum(['asc', 'desc']).optional(),
+    eventTypes: z.array(AgentLifecycleEventTypeSchema).optional(),
+    from: IsoDateTimeSchema.optional(),
+    to: IsoDateTimeSchema.optional(),
+  })
+  .refine(
+    (params) =>
+      params.from === undefined ||
+      params.to === undefined ||
+      Date.parse(params.from) <= Date.parse(params.to),
+    { message: '"from" must be before or equal to "to"', path: ['to'] },
+  );
+
+/** Schema for event subscription options. */
+export const AgentEventSubscriptionOptionsSchema = z.object({
+  eventTypes: z.array(AgentLifecycleEventTypeSchema).optional(),
+  cursor: nonBlankString.optional(),
+  includeHistory: z.boolean().optional(),
+});
+
+/** Schema for an agent lifecycle event subscription returned by the API. */
+export const AgentEventSubscriptionSchema = z.object({
+  id: z.string().trim().min(1, 'Expected a non-blank subscription id'),
+  agentId: z.string().trim().min(1, 'Expected a non-blank agent id'),
+  organizationId: z.string().trim().min(1, 'Expected a non-blank organization id'),
+  eventTypes: z.array(AgentLifecycleEventTypeSchema),
+  includeHistory: z.boolean(),
+  status: z.enum(['ACTIVE', 'PAUSED']),
+  createdAt: IsoDateTimeSchema,
+});
+
+/* -------------------------------------------------------------------------- */
+/* Query schema                                                                */
+/* -------------------------------------------------------------------------- */
 
 /**
  * Schema for the filter and pagination parameters of `agents.list()`.
@@ -72,7 +154,12 @@ const nonBlankString = z.string().refine((value) => value.trim() !== '', {
 export const AgentQueryParamsSchema: z.ZodType<ListAgentsParams> = z
   .object({
     page: z.number().int().min(1, 'Expected "page" to be a positive integer').optional(),
-    limit: z.number().int().min(1, 'Expected "limit" to be a positive integer').optional(),
+    limit: z
+      .number()
+      .int()
+      .min(1, 'Expected "limit" to be a positive integer')
+      .max(200, 'Expected "limit" to be at most 200')
+      .optional(),
     cursor: nonBlankString.optional(),
     order: z.enum(['asc', 'desc']).optional(),
     status: z
@@ -87,9 +174,12 @@ export const AgentQueryParamsSchema: z.ZodType<ListAgentsParams> = z
         { message: 'Expected a valid agent role' },
       )
       .optional(),
+    from: z.string().datetime({ offset: true }).optional(),
+    to: z.string().datetime({ offset: true }).optional(),
     tag: nonBlankString.optional(),
     search: nonBlankString.optional(),
   })
+  .strict()
   .refine((value) => !(value.page !== undefined && value.cursor !== undefined), {
     message: 'Pass either "page" or "cursor", not both',
     path: ['cursor'],
@@ -236,3 +326,41 @@ export type UpdateAgentParamsInput = z.input<typeof UpdateAgentParamsSchema>;
 
 /** Inferred type of {@link AgentQueryParamsSchema}. */
 export type AgentQueryParams = z.infer<typeof AgentQueryParamsSchema>;
+
+/** Inferred event type accepted by {@link AgentLifecycleEventTypeSchema}. */
+export type AgentLifecycleEventDtoType = z.infer<typeof AgentLifecycleEventTypeSchema>;
+
+/** Inferred payload type from {@link AgentLifecycleEventPayloadSchema}. */
+export type AgentLifecycleEventPayloadDto = z.infer<typeof AgentLifecycleEventPayloadSchema>;
+
+/** Inferred event DTO type from {@link AgentLifecycleEventSchema}. */
+export type AgentLifecycleEventDto = z.infer<typeof AgentLifecycleEventSchema>;
+
+/** Inferred event-list query type from {@link ListAgentEventsParamsSchema}. */
+export type ListAgentEventsParamsInput = z.infer<typeof ListAgentEventsParamsSchema>;
+
+/** Inferred subscription-options type from {@link AgentEventSubscriptionOptionsSchema}. */
+export type AgentEventSubscriptionOptionsInput = z.infer<
+  typeof AgentEventSubscriptionOptionsSchema
+>;
+
+/** Inferred subscription DTO type from {@link AgentEventSubscriptionSchema}. */
+export type AgentEventSubscriptionDto = z.infer<typeof AgentEventSubscriptionSchema>;
+
+/** Validate and narrow an agent event list query. */
+export function parseListAgentEventsParams(params: unknown): ListAgentEventsParamsInput {
+  const result = ListAgentEventsParamsSchema.safeParse(params);
+  if (!result.success) throw toAstroidValidationError(result.error, 'event query', params);
+  return result.data;
+}
+
+/** Validate and narrow event subscription options. */
+export function parseAgentEventSubscriptionOptions(
+  options: unknown,
+): AgentEventSubscriptionOptionsInput {
+  const result = AgentEventSubscriptionOptionsSchema.safeParse(options);
+  if (!result.success) {
+    throw toAstroidValidationError(result.error, 'event subscription', options);
+  }
+  return result.data;
+}

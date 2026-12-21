@@ -15,6 +15,7 @@ export {
   type UseCreateBudgetResult,
 } from './useCreateBudget.js';
 export { useUpdateBudget, type UpdateBudgetVariables } from './useUpdateBudget.js';
+export { useRevokeBudget, type RevokeBudgetOptions } from './useRevokeBudget.js';
 export {
   useBudgetAlerts,
   budgetAlertKeys,

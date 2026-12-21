@@ -15,6 +15,7 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 import { queryKeys, useAstroidClient } from '../hooks.js';
+import { agentBudgetKeys } from './useAgentBudget.js';
 import type { Budget, CreateBudgetInput } from '@astroid/types';
 
 /** TypeScript alias for budget creation mutation variables. */
@@ -85,11 +86,17 @@ export function useCreateBudget(options?: UseCreateBudgetOptions): UseCreateBudg
     ...options,
     mutationFn: (input: CreateBudgetInput) => astroid.budgets.create(input),
     onSuccess: async (data, variables, context) => {
-      if (options?.invalidateListsOnly) {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.budgets.list() });
-      } else {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.budgets.all });
+      const invalidations = [
+        options?.invalidateListsOnly
+          ? queryClient.invalidateQueries({ queryKey: queryKeys.budgets.list() })
+          : queryClient.invalidateQueries({ queryKey: queryKeys.budgets.all }),
+      ];
+      if (data.agentId) {
+        invalidations.push(
+          queryClient.invalidateQueries({ queryKey: agentBudgetKeys.all(data.agentId) }),
+        );
       }
+      await Promise.all(invalidations);
       if (options?.onSuccess) {
         await options.onSuccess(data, variables, context);
       }

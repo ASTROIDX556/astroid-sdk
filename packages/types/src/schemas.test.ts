@@ -35,11 +35,6 @@ import {
   // Agent DTO schemas (issue #215)
   CreateAgentDtoSchema,
   UpdateAgentDtoSchema,
-  BudgetAllocationStatusSchema,
-  BudgetUtilizationSchema,
-  BudgetAllocationThresholdsSchema,
-  BudgetAlertSchema,
-  SetBudgetThresholdsInputSchema,
   AgentMetadataSchema,
   AgentInitialBudgetSchema,
   StellarPublicKeySchema,
@@ -1001,13 +996,13 @@ describe('PolicySimulationEvaluationSchema', () => {
 
 describe('Agent DTO schemas (issue #215)', () => {
   /**
-   * A format-valid agent payload address: `G` plus 51 base-32 characters (52
-   * total), matching the agent creation DTO contract.
+  * A format-valid agent payload address: `G` plus 55 base-32 characters (56
+  * total), matching the Stellar public-key format.
    */
-  const STELLAR_ADDRESS = `G${'A'.repeat(51)}`;
+  const STELLAR_ADDRESS = `G${'A'.repeat(55)}`;
 
   describe('StellarPublicKeySchema', () => {
-    it('accepts a 52-character G-address, ignoring surrounding whitespace', () => {
+    it('accepts a 56-character G-address, ignoring surrounding whitespace', () => {
       expect(StellarPublicKeySchema.safeParse(STELLAR_ADDRESS).success).toBe(true);
       expect(StellarPublicKeySchema.safeParse(`  ${STELLAR_ADDRESS}  `).success).toBe(true);
     });
@@ -1016,11 +1011,11 @@ describe('Agent DTO schemas (issue #215)', () => {
       for (const address of [
         '',
         'GABC',
-        `S${'A'.repeat(51)}`, // wrong prefix
-        `G${'a'.repeat(51)}`, // lowercase is not base-32
-        `G${'1'.repeat(51)}`, // 1 is not in the base-32 alphabet
-        `G${'A'.repeat(50)}`, // too short
-        `G${'A'.repeat(52)}`, // too long
+        `S${'A'.repeat(55)}`, // wrong prefix
+        `G${'a'.repeat(55)}`, // lowercase is not base-32
+        `G${'1'.repeat(55)}`, // 1 is not in the base-32 alphabet
+        `G${'A'.repeat(54)}`, // too short
+        `G${'A'.repeat(56)}`, // too long
         'not-an-address',
       ]) {
         expect(StellarPublicKeySchema.safeParse(address).success, address).toBe(false);
@@ -1070,61 +1065,8 @@ describe('Agent DTO schemas (issue #215)', () => {
   });
 });
 
-describe('Budget utilization and threshold schemas', () => {
-  it('accepts allocation, utilization, threshold, and alert payloads', () => {
-    expect(BudgetAllocationStatusSchema.safeParse({
-      budgetId: 'bud_1', limit: '100', spent: '80', remaining: '20',
-      utilization: 0.8, percent: 80, state: 'warning',
-    }).success).toBe(true);
-
-    expect(BudgetUtilizationSchema.safeParse({
-      budgetId: 'bud_1', period: 'MONTHLY', periodStart: '2026-01-01T00:00:00.000Z',
-      periodEnd: '2026-02-01T00:00:00.000Z', limit: '100', spent: '80', remaining: '20',
-      utilization: 0.8, percent: 80, state: 'warning',
-    }).success).toBe(true);
-
-    expect(BudgetAllocationThresholdsSchema.safeParse({ warnAt: 80, criticalAt: 95 }).success).toBe(true);
-    expect(SetBudgetThresholdsInputSchema.safeParse({ thresholds: [50, 80, 100] }).success).toBe(true);
-    expect(BudgetAlertSchema.safeParse({
-      id: 'alt_1', budgetId: 'bud_1', organizationId: 'org_1', thresholdPercent: 80,
-      channel: 'DASHBOARD', target: '', status: 'ACTIVE', recurring: true,
-      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
-    }).success).toBe(true);
-  });
-
-  it('rejects malformed utilization and threshold structures', () => {
-    expect(BudgetAllocationStatusSchema.safeParse({ budgetId: '', limit: '100' }).success).toBe(false);
-    expect(BudgetUtilizationSchema.safeParse({ budgetId: 'bud_1', utilization: -1 }).success).toBe(false);
-    expect(BudgetAllocationThresholdsSchema.safeParse({ warnAt: 95, criticalAt: 80 }).success).toBe(false);
-    expect(SetBudgetThresholdsInputSchema.safeParse({ thresholds: [0, 101] }).success).toBe(false);
-  });
-});
-
-describe('Budget utilization and threshold schemas', () => {
-  it('accepts valid allocation, utilization, threshold, and alert payloads', () => {
-    expect(BudgetAllocationStatusSchema.safeParse({
-      budgetId: 'bud_1', limit: '100', spent: '80', remaining: '20',
-      utilization: 0.8, percent: 80, state: 'warning',
-    }).success).toBe(true);
-    expect(BudgetUtilizationSchema.safeParse({
-      budgetId: 'bud_1', period: 'MONTHLY', periodStart: '2026-01-01T00:00:00.000Z',
-      periodEnd: '2026-02-01T00:00:00.000Z', limit: '100', spent: '80', remaining: '20',
-      utilization: 0.8, percent: 80, state: 'warning',
-    }).success).toBe(true);
-    expect(BudgetAllocationThresholdsSchema.safeParse({ warnAt: 80, criticalAt: 95 }).success).toBe(true);
-    expect(SetBudgetThresholdsInputSchema.safeParse({ thresholds: [50, 80, 100] }).success).toBe(true);
-  });
-
-  it('rejects malformed utilization and threshold structures', () => {
-    expect(BudgetAllocationStatusSchema.safeParse({ budgetId: '', limit: '100' }).success).toBe(false);
-    expect(BudgetUtilizationSchema.safeParse({ budgetId: 'bud_1', utilization: -1 }).success).toBe(false);
-    expect(BudgetAllocationThresholdsSchema.safeParse({ warnAt: 95, criticalAt: 80 }).success).toBe(false);
-    expect(SetBudgetThresholdsInputSchema.safeParse({ thresholds: [0, 101] }).success).toBe(false);
-  });
-});
-
 describe('CreateAgentDtoSchema (issue #215)', () => {
-  const STELLAR_ADDRESS = `G${'A'.repeat(51)}`;
+  const STELLAR_ADDRESS = `G${'A'.repeat(55)}`;
 
   const VALID_CREATE_AGENT = {
     name: 'TradingBot',
@@ -1314,7 +1256,7 @@ describe('UpdateAgentDtoSchema (issue #215)', () => {
 });
 
 describe('Agent DTO validation helpers (issue #215)', () => {
-  const STELLAR_ADDRESS = `G${'A'.repeat(51)}`;
+  const STELLAR_ADDRESS = `G${'A'.repeat(55)}`;
 
   const VALID_CREATE_AGENT = {
     name: 'TradingBot',

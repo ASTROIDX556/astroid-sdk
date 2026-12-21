@@ -8,8 +8,6 @@ export {
   useWallet,
   useTransfer,
   useWalletMutation,
-  useAgents,
-  useAgent,
   useCreateAgent,
   useUpdateAgent,
   useUpdateAgentStatus,
@@ -82,9 +80,16 @@ export {
   type UseAgentBudgetOptions,
 } from './hooks/useAgentBudget.js';
 export {
+  useAgents,
+  useAgent,
+  type UseAgentsOptions,
+  type UseAgentOptions,
+} from './hooks/useAgentQueries.js';
+export {
   useBudgets,
   useCreateBudget,
   useUpdateBudget,
+  useRevokeBudget,
   type UpdateBudgetVariables,
   type CreateBudgetVariables,
   type CreateBudgetResponse,
@@ -106,9 +111,15 @@ export {
 export {
   useBudgetAlerts,
   useBudgetAlertSubscriptions,
+  useBudgetThresholds,
   budgetAlertKeys,
   type UseBudgetAlertsOptions,
 } from './hooks/useBudgetAlerts.js';
+export {
+  useUpdateBudgetThreshold,
+  type UpdateBudgetThresholdMutationVariables,
+} from './hooks/use-budget-mutations.js';
+export type { UseUpdateBudgetThresholdOptions } from './hooks/use-budget.js';
 export {
   usePolicies,
   usePolicy,

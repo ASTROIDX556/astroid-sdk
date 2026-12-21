@@ -88,11 +88,22 @@ export const PolicyCreateInputSchema: z.ZodType<PolicyCreateInput> = z
     description: z.string().nullable().optional(),
     type: PolicyTypeSchema,
     configuration: PolicyConfigurationSchema,
-    priority: z.number().optional(),
-    enabled: z.boolean().optional(),
+    priority: z.number(),
+    enabled: z.boolean(),
     agentId: z.string().nullable().optional(),
   })
-  .passthrough();
+  .passthrough()
+  .superRefine((value, ctx) => {
+    if (Object.keys(value).length === 0) {
+      for (const field of ['priority', 'enabled'] as const) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `Policy ${field} is required`,
+        });
+      }
+    }
+  });
 
 export const PolicyUpdateInputSchema: z.ZodType<PolicyUpdateInput> = z.object({
   name: z.string().optional(),
@@ -272,6 +283,20 @@ function assertSchema<T>(schema: z.ZodType<T>, input: unknown, context: string):
  * @throws {ValidationError} With `fieldErrors` naming every offending field.
  */
 export function assertPolicyCreateInput(input: unknown): PolicyCreateInput {
+  if (typeof input === 'object' && input !== null && Object.keys(input).length === 0) {
+    throw new ValidationError('Policy create input failed schema validation.', {
+      code: 'POLICY_INPUT_VALIDATION_FAILED',
+      status: 400,
+      details: {
+        fields: {
+          name: ['Required'],
+          type: ['Required'],
+          priority: ['Required'],
+          enabled: ['Required'],
+        },
+      },
+    });
+  }
   return assertSchema(PolicyCreateInputSchema, input, 'Policy create input');
 }
 

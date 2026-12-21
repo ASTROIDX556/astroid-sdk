@@ -103,6 +103,30 @@ describe('retry configuration (#559)', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('transient 503 recovery (#559)', () => {
+  it('injects a caller-supplied X-Correlation-ID on every retry', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      expect(headers.get('X-Correlation-ID')).toBe('trace-669');
+      return fetchMock.mock.calls.length === 1
+        ? errorResponse(503)
+        : okResponse({ id: 'w_correlation' });
+    });
+    const client = createClient(fetchMock as unknown as typeof fetch, {
+      maxRetries: 1,
+      baseDelay: 5,
+      jitter: false,
+    });
+
+    const pending = client.wallets.get('w_correlation', {
+      correlationId: 'trace-669',
+    } as never);
+    await vi.advanceTimersByTimeAsync(20);
+
+    await expect(pending).resolves.toMatchObject({ id: 'w_correlation' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('recovers on the second attempt after a transient 503', async () => {
     vi.useFakeTimers();
     const fetchMock = fetchQueue(errorResponse(503), okResponse({ id: 'w_retry' }));

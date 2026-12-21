@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { NetworkError } from '@astroid/errors';
 import {
   simulatePolicy,
   POLICY_SIMULATE_PATH,
@@ -80,6 +81,38 @@ describe('Issue #383 — Policy simulation endpoint helper in @astroid/policy', 
     expect(result.violations.length).toBe(1);
     expect(result.violations[0]?.policyId).toBe('pol_test_2');
     expect(result.requiredApprovals).toContain('admin');
+  });
+
+  it('maps network failures to typed SDK errors', async () => {
+    const mockClient: PolicySimulationHttpClient = {
+      post: vi.fn().mockRejectedValue(new TypeError('connection reset')),
+    };
+
+    await expect(
+      simulatePolicy(mockClient, {
+        asset: 'XLM',
+        amount: '10',
+        policyIds: ['pol_1'],
+      }),
+    ).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it('rejects malformed simulation responses with a typed validation error', async () => {
+    const mockClient: PolicySimulationHttpClient = {
+      post: vi.fn().mockResolvedValue({
+        status: 200,
+        data: { allowed: true, violations: [] },
+        headers: new Headers(),
+      }),
+    };
+
+    await expect(
+      simulatePolicy(mockClient, {
+        asset: 'XLM',
+        amount: '10',
+        policyIds: ['pol_1'],
+      }),
+    ).rejects.toMatchObject({ code: 'MALFORMED_RESPONSE' });
   });
 
   it('supports single-policy simulation via simulatePolicy(policyId, payload, client)', async () => {

@@ -5,16 +5,24 @@
  */
 
 import { AstroidError, type AstroidErrorOptions } from '@astroid/errors';
+import { xdr } from '@stellar/stellar-base';
+
+interface TransactionErrorOptions extends AstroidErrorOptions {
+  transactionXdr?: string;
+  subCode?: string;
+}
 
 /**
  * Base error class for all transaction-related failures within `@astroid/transaction`.
  */
 export class AstroidTransactionError extends AstroidError {
   readonly transactionXdr?: string;
+  readonly subCode?: string;
 
-  constructor(message: string, options?: AstroidErrorOptions & { transactionXdr?: string }) {
+  constructor(message: string, options?: TransactionErrorOptions) {
     super(message, options ?? { code: 'TRANSACTION_ERROR' });
     this.transactionXdr = options?.transactionXdr;
+    this.subCode = options?.subCode;
   }
 }
 
@@ -164,6 +172,106 @@ interface StellarCodeOptions {
   stellarCode?: string;
   operationCode?: string;
   operationResultCodes?: string[];
+  subCode?: string;
+}
+
+/** Options used to turn an untrusted simulation response into a typed error. */
+export interface ParseSimulationErrorOptions {
+  /** Fallback message when the response has no usable message. */
+  fallbackMessage?: string;
+  /** Override the error code when the caller has already classified the failure. */
+  code?: string;
+  /** The transaction envelope associated with the failed simulation. */
+  transactionXdr?: string;
+  /** Structured detail to expose instead of the full raw response. */
+  details?: Record<string, unknown>;
+  /** HTTP status from the simulation endpoint, when available. */
+  status?: number;
+}
+
+const STELLAR_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  op_underfunded: 'The source account has insufficient funds for this operation.',
+  op_low_reserve: 'The operation would leave the account below its minimum reserve.',
+  op_no_trust: 'The destination account has no trustline for the asset.',
+  op_no_issuer: 'The asset issuer account does not exist.',
+  tx_bad_seq: 'The transaction sequence number is stale; refresh the account sequence and rebuild it.',
+  tx_insufficient_fee: 'The fee bid is below the network minimum; increase the transaction fee.',
+  tx_insufficient_balance: 'The source account cannot cover the transaction amount and fees.',
+  tx_too_late: 'The transaction time bounds have expired; rebuild it with a later timeout.',
+};
+
+/**
+ * Parse a raw simulation error or failed response into an actionable typed error.
+ *
+ * Supports API error envelopes, Horizon `extras.result_codes`, Soroban contract
+ * error text, and Stellar `resultXdr` transaction result codes. Unrecognized or
+ * malformed payloads retain their original message and details.
+ *
+ * @param payload - Raw response body or caught error.
+ * @param options - Fallback message and transaction/request context.
+ * @returns A `TransactionSimulationError` with status, code, and diagnostics.
+ */
+export function parseSimulationError(
+  payload: unknown,
+  options: ParseSimulationErrorOptions = {},
+): TransactionSimulationError {
+  if (payload instanceof TransactionSimulationError) return payload;
+
+  const root = asRecord(payload);
+  const records = collectRecords(root);
+  const resultCodes = findResultCodes(records);
+  const operationResultCodes = resultCodes?.operations?.filter(
+    (code): code is string => typeof code === 'string' && code.length > 0,
+  );
+  const operationCode =
+    firstStringFrom(records, 'operationCode') ??
+    (operationResultCodes?.length ? operationResultCodes[0] : undefined);
+  const stellarCode =
+    firstStringFrom(records, 'stellarCode', 'transaction') ?? resultCodes?.transaction;
+  const resultXdrCode = findResultXdrCode(records);
+  const contractCode = findContractErrorCode(records);
+  const subCode = contractCode ?? firstStringFrom(records, 'subCode', 'subcode');
+  const rawMessage =
+    firstStringFrom(records, 'message', 'detail', 'reason') ??
+    (typeof root?.error === 'string' ? root.error : undefined) ??
+    (payload instanceof Error ? payload.message : undefined);
+
+  const message =
+    contractCode !== undefined
+      ? `Soroban contract execution failed with contract error #${contractCode}. Check the contract's error definitions and transaction inputs.`
+      : (rawMessage !== undefined && !isGenericSimulationMessage(rawMessage)
+          ? rawMessage
+          : undefined) ??
+        friendlyStellarMessage(operationCode ?? stellarCode ?? resultXdrCode) ??
+        rawMessage ??
+        options.fallbackMessage ??
+        'Transaction simulation failed.';
+
+  const rawCode = firstStringFrom(records, 'code', 'errorCode');
+  const code =
+    options.code ??
+    (contractCode !== undefined ? 'SOROBAN_CONTRACT_ERROR' : undefined) ??
+    operationCode ??
+    rawCode ??
+    resultXdrCode ??
+    stellarCode ??
+    'SIMULATION_FAILED';
+  const status =
+    options.status ??
+    firstNumberFrom(records, 'status', 'statusCode') ??
+    (options.fallbackMessage === undefined ? undefined : 400);
+  const errorOptions: AstroidErrorOptions & TransactionXdrOption & StellarCodeOptions = {
+    code,
+    status,
+    details: options.details ?? root,
+    transactionXdr: options.transactionXdr,
+    stellarCode: stellarCode ?? resultXdrCode,
+    operationCode,
+    operationResultCodes,
+    subCode,
+    cause: payload instanceof Error ? payload : undefined,
+  };
+  return new TransactionSimulationError(message, errorOptions);
 }
 
 /**
@@ -176,6 +284,12 @@ export function normalizeTransactionError(
 ): AstroidTransactionError {
   if (err instanceof AstroidTransactionError) {
     return err;
+  }
+  if (options?.isSimulation) {
+    return parseSimulationError(err, {
+      fallbackMessage: defaultMessage,
+      transactionXdr: options.transactionXdr,
+    });
   }
 
   let message = defaultMessage;
@@ -250,4 +364,114 @@ export function normalizeTransactionError(
     return new TransactionSimulationError(message, errorOpts);
   }
   return new TransactionSubmissionError(message, errorOpts);
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function collectRecords(root: Record<string, unknown> | undefined): Record<string, unknown>[] {
+  if (!root) return [];
+  const records: Record<string, unknown>[] = [root];
+  for (let index = 0; index < records.length; index++) {
+    const record = records[index]!;
+    for (const key of ['error', 'details', 'response', 'data', 'diagnostics'] as const) {
+      const nested = asRecord(record[key]);
+      if (nested && !records.includes(nested)) records.push(nested);
+    }
+  }
+  return records;
+}
+
+function findResultCodes(
+  records: readonly Record<string, unknown>[],
+): { transaction?: string; operations?: unknown[] } | undefined {
+  for (const record of records) {
+    const extras = asRecord(record.extras);
+    const codes = asRecord(extras?.result_codes) ?? asRecord(record.result_codes);
+    if (codes) {
+      return {
+        transaction: typeof codes.transaction === 'string' ? codes.transaction : undefined,
+        operations: Array.isArray(codes.operations) ? codes.operations : undefined,
+      };
+    }
+  }
+  return undefined;
+}
+
+function findResultXdrCode(records: readonly Record<string, unknown>[]): string | undefined {
+  for (const record of records) {
+    const encoded = record.resultXdr ?? record.result_xdr;
+    if (typeof encoded !== 'string' || encoded.length === 0) continue;
+    try {
+      const result = xdr.TransactionResult.fromXDR(encoded, 'base64');
+      const name = result.result().switch().name;
+      if (typeof name === 'string' && name.length > 0) {
+        return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+      }
+    } catch {
+      // Some providers include non-TransactionResult XDR in this field.
+    }
+  }
+  return undefined;
+}
+
+function findContractErrorCode(records: readonly Record<string, unknown>[]): string | undefined {
+  for (const record of records) {
+    for (const key of [
+      'contractErrorCode',
+      'contract_error_code',
+      'sorobanErrorCode',
+      'soroban_error_code',
+    ] as const) {
+      const value = record[key];
+      if (typeof value === 'number' && Number.isInteger(value)) return String(value);
+      if (typeof value === 'string' && /^\d+$/.test(value)) return value;
+    }
+    for (const value of Object.values(record)) {
+      if (typeof value !== 'string') continue;
+      const match = /Error\s*\(\s*Contract\s*,\s*#?(\d+)\s*\)/i.exec(value);
+      if (match?.[1]) return match[1];
+    }
+  }
+  return undefined;
+}
+
+function firstStringFrom(
+  records: readonly Record<string, unknown>[],
+  ...keys: string[]
+): string | undefined {
+  for (const record of records) {
+    for (const key of keys) {
+      const value = record[key];
+      if (typeof value === 'string' && value.length > 0) return value;
+    }
+  }
+  return undefined;
+}
+
+function firstNumberFrom(
+  records: readonly Record<string, unknown>[],
+  ...keys: string[]
+): number | undefined {
+  for (const record of records) {
+    for (const key of keys) {
+      const value = record[key];
+      if (typeof value === 'number' && Number.isFinite(value)) return value;
+    }
+  }
+  return undefined;
+}
+
+function friendlyStellarMessage(code: string | undefined): string | undefined {
+  if (!code) return undefined;
+  return STELLAR_ERROR_MESSAGES[code.toLowerCase()];
+}
+
+function isGenericSimulationMessage(message: string): boolean {
+  return /^(?:transaction(?: simulation)? failed|simulation failed|remote simulation failed)(?:\b|[.:])/i.test(
+    message.trim(),
+  );
 }

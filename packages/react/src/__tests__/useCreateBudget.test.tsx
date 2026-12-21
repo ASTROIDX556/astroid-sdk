@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AstroidProvider } from '../provider.js';
 import { useCreateBudget } from '../hooks/useCreateBudget.js';
 import { queryKeys } from '../hooks.js';
+import { agentBudgetKeys } from '../hooks/useAgentBudget.js';
 import type { Astroid } from '@astroid/client';
 import type { Budget, CreateBudgetInput } from '@astroid/types';
 
@@ -78,6 +79,8 @@ describe('useCreateBudget — React mutation hook for budget creation (#367)', (
     const client = createMockClient({ createBudget: createMock });
     const queryClient = new QueryClient();
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const agentBudgetKey = agentBudgetKeys.all('agt_alpha');
+    queryClient.setQueryData(agentBudgetKey, { data: [CREATED_BUDGET] });
 
     const { result } = renderHook(() => useCreateBudget(), {
       wrapper: createWrapper(client, queryClient),
@@ -95,6 +98,7 @@ describe('useCreateBudget — React mutation hook for budget creation (#367)', (
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: queryKeys.budgets.all,
     });
+    expect(queryClient.getQueryState(agentBudgetKey)?.isInvalidated).toBe(true);
   });
 
   it('invalidates list queries specifically when invalidateListsOnly is enabled', async () => {

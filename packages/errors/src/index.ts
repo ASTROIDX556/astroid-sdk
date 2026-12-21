@@ -31,6 +31,7 @@ export {
   isNotFoundError,
   isConflictError,
   isPolicyViolationError,
+  isAgentPolicyError,
   isInsufficientFundsError,
   isRateLimitError,
   isApiRateLimitError,
@@ -61,6 +62,8 @@ export {
   NotFoundError,
   ConflictError,
   PolicyViolationError,
+  AgentPolicyError,
+  AGENT_POLICY_VIOLATION_CODE,
   InsufficientFundsError,
   BudgetExceededError,
   ApprovalRequiredError,
@@ -81,6 +84,8 @@ import {
   NotFoundError,
   ConflictError,
   PolicyViolationError,
+  AgentPolicyError,
+  AGENT_POLICY_VIOLATION_CODE,
   InsufficientFundsError,
   BudgetExceededError,
   ApprovalRequiredError,
@@ -88,6 +93,7 @@ import {
   NetworkError,
   TransactionSimulationError,
   InternalServerError,
+  refineAgentPolicyClass,
 } from './classes.js';
 
 /** Alias for {@link InsufficientFundsError} — matches the naming used in API docs and client middleware. */
@@ -124,6 +130,8 @@ export function errorClassForCode(code: string): typeof AstroidError {
     case ApiErrorCode.POLICY_REJECTED:
     case ApiErrorCode.RISK_THRESHOLD_EXCEEDED:
       return PolicyViolationError;
+    case AGENT_POLICY_VIOLATION_CODE:
+      return AgentPolicyError;
     case ApiErrorCode.BUDGET_EXCEEDED:
       return BudgetExceededError;
     case ApiErrorCode.INSUFFICIENT_FUNDS:
@@ -205,9 +213,9 @@ export function fromApiError(
   apiError: ApiErrorDto,
   context: NormalizeErrorContext = {},
 ): AstroidError {
-  const MappedErrorClass = errorClassForCode(apiError.code);
-  const ErrorClass = MappedErrorClass === AstroidError ? ApiError : MappedErrorClass;
   const details = { ...(apiError.details ?? {}), ...(context.details ?? {}) };
+  const MappedErrorClass = refineAgentPolicyClass(errorClassForCode(apiError.code), details);
+  const ErrorClass = MappedErrorClass === AstroidError ? ApiError : MappedErrorClass;
   return new ErrorClass(apiError.message, {
     code: apiError.code,
     status: context.status,
