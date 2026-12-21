@@ -466,6 +466,28 @@ export const PolicySimulationEvaluationSchema = z.object({
   explanation: z.string(),
 });
 
+/** Budget alert subscription entity. */
+export const BudgetAlertSchema = z.object({
+  id: z.string(),
+  budgetId: z.string(),
+  organizationId: z.string(),
+  /** Utilization percentage (`1`–`1000`) at which the alert fires. */
+  thresholdPercent: z.number(),
+  /** Where the notification is delivered. */
+  channel: z.enum(['EMAIL', 'WEBHOOK', 'SLACK', 'DASHBOARD']),
+  /** Channel-specific destination: a URL for `WEBHOOK`, an email address for
+   * `EMAIL`, a channel id for `SLACK`. Ignored for `DASHBOARD`. */
+  target: z.string(),
+  /** Current status. */
+  status: z.enum(['ACTIVE', 'PAUSED', 'TRIGGERED']),
+  /** Whether the alert re-arms after the budget period resets. */
+  recurring: z.boolean(),
+  /** Last time this alert fired, if ever. */
+  lastTriggeredAt: z.string().nullish(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
 /** Budget entity. */
 export const BudgetSchema = z.object({
   id: z.string(),
@@ -488,6 +510,9 @@ export const BudgetSchema = z.object({
 
 /** The TypeScript type inferred from {@link BudgetSchema} (issue #265). */
 export type InferredBudget = z.infer<typeof BudgetSchema>;
+
+/** The TypeScript type inferred from {@link BudgetAlertSchema} (issue #659). */
+export type InferredBudgetAlert = z.infer<typeof BudgetAlertSchema>;
 
 /** Budget history entry. */
 export const BudgetHistoryEntrySchema = z.object({
