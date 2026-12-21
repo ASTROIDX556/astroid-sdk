@@ -504,11 +504,51 @@ export const BudgetAllocationStateSchema = z.enum([
   'exhausted',
 ]);
 
+/** Supported enforcement actions when a budget threshold is crossed. */
+export const BudgetThresholdActionPolicySchema = z.enum([
+  'ALERT_ONLY',
+  'WARN',
+  'REQUIRE_APPROVAL',
+  'PAUSE_AGENT',
+  'BLOCK',
+]);
+
+/** Enforcement action policy inferred from {@link BudgetThresholdActionPolicySchema}. */
+export type BudgetThresholdActionPolicy = z.infer<typeof BudgetThresholdActionPolicySchema>;
+
+/** Valid Stellar asset code (1–12 alphanumeric characters, e.g. `"XLM"`, `"USDC"`). */
+export const BudgetThresholdAssetCodeSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^[A-Za-z0-9]{1,12}$/,
+    'assetCode must be a valid Stellar asset code (1–12 alphanumeric characters)',
+  );
+
+/**
+ * Positive budget limit amount: either a positive finite number or a positive
+ * decimal string (e.g. `"1000.00"`). Rejects negative values, zero, and
+ * malformed numeric strings.
+ */
+export const BudgetThresholdLimitAmountSchema = z.union([
+  z
+    .number()
+    .finite('limitAmount must be a finite number')
+    .positive('limitAmount must be greater than 0'),
+  z
+    .string()
+    .trim()
+    .regex(/^(?:0|[1-9]\d*)(?:\.\d+)?$/, 'limitAmount must be a positive decimal string')
+    .refine((value) => Number(value) > 0, 'limitAmount must be greater than 0'),
+]);
+
 /**
  * A single budget threshold object.
  *
  * `thresholdPercent` is the utilization percentage at which the threshold
- * fires. Unknown keys are rejected so a typo in a caller payload is a clear
+ * fires. Optional configuration fields (`limitAmount`, `assetCode`,
+ * `warningTriggers`, `actionPolicy`) are strictly validated when supplied.
+ * Unknown keys are rejected so a typo in a caller payload is a clear
  * validation error instead of a silently ignored field.
  */
 export const BudgetThresholdSchema = z
@@ -519,6 +559,21 @@ export const BudgetThresholdSchema = z
     budgetId: z.string().trim().min(1).optional(),
     /** Utilization percentage (`1`–`100`) at which the threshold fires. */
     thresholdPercent: BudgetThresholdPercentSchema,
+    /** Optional spending limit amount for the budget window (must be positive). */
+    limitAmount: BudgetThresholdLimitAmountSchema.optional(),
+    /** Optional Stellar asset code the budget is denominated in (e.g. `"USDC"`, `"XLM"`). */
+    assetCode: BudgetThresholdAssetCodeSchema.optional(),
+    /** Optional unique warning trigger percentages (`1`–`100`). */
+    warningTriggers: z
+      .array(BudgetThresholdPercentSchema)
+      .min(1, 'At least one warning trigger percentage is required')
+      .refine(
+        (values) => new Set(values).size === values.length,
+        'warningTriggers must not contain duplicate percentages',
+      )
+      .optional(),
+    /** Optional policy action enforced when the threshold is crossed. */
+    actionPolicy: BudgetThresholdActionPolicySchema.optional(),
     /** Optional human-readable label. */
     label: z.string().trim().min(1).max(64).optional(),
     /** Whether the threshold is active. Defaults to `true` server-side. */
@@ -528,6 +583,46 @@ export const BudgetThresholdSchema = z
 
 /** A validated budget threshold object. Inferred from {@link BudgetThresholdSchema}. */
 export type BudgetThreshold = z.infer<typeof BudgetThresholdSchema>;
+
+/**
+ * Strict Zod schema for a full budget threshold configuration DTO.
+ *
+ * Validates required spending limit amounts (positive decimal string or
+ * number), Stellar asset codes, unique warning trigger percentages (`1`–`100`),
+ * and enforcement action policies. Unknown keys are rejected.
+ */
+export const BudgetThresholdConfigSchema = z
+  .object({
+    /** Optional id of the stored threshold configuration. */
+    id: z.string().trim().min(1).optional(),
+    /** Optional budget identifier the threshold configuration applies to. */
+    budgetId: z.string().trim().min(1).optional(),
+    /** Maximum spending limit for the budget window (must be positive). */
+    limitAmount: BudgetThresholdLimitAmountSchema,
+    /** Stellar asset code the budget is denominated in (e.g. `"USDC"`, `"XLM"`). */
+    assetCode: BudgetThresholdAssetCodeSchema,
+    /** Unique utilization percentages (`1`–`100`) at which warnings trigger. */
+    warningTriggers: z
+      .array(BudgetThresholdPercentSchema)
+      .min(1, 'At least one warning trigger percentage is required')
+      .refine(
+        (values) => new Set(values).size === values.length,
+        'warningTriggers must not contain duplicate percentages',
+      ),
+    /** Policy action enforced when the threshold or hard limit is crossed. */
+    actionPolicy: BudgetThresholdActionPolicySchema,
+    /** Optional human-readable label. */
+    label: z.string().trim().min(1).max(64).optional(),
+    /** Whether the threshold configuration is active. Defaults to `true` server-side. */
+    enabled: z.boolean().optional(),
+  })
+  .strict();
+
+/**
+ * A validated budget threshold configuration DTO. Inferred from
+ * {@link BudgetThresholdConfigSchema}.
+ */
+export type BudgetThresholdConfig = z.infer<typeof BudgetThresholdConfigSchema>;
 
 /**
  * A utilization warning emitted when a budget crosses a configured threshold.
@@ -635,6 +730,17 @@ export type BudgetEventDto = z.infer<typeof BudgetEventDtoSchema>;
  */
 export function parseBudgetThreshold(value: unknown): BudgetThreshold {
   return BudgetThresholdSchema.parse(value);
+}
+
+/**
+ * Parse a budget threshold configuration DTO, throwing a descriptive Zod error
+ * when the payload is invalid.
+ *
+ * @throws {z.ZodError} When the payload does not match
+ *   {@link BudgetThresholdConfigSchema}.
+ */
+export function parseBudgetThresholdConfig(value: unknown): BudgetThresholdConfig {
+  return BudgetThresholdConfigSchema.parse(value);
 }
 
 /**
