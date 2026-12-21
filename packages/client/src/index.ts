@@ -867,24 +867,10 @@ export {
   type RetryConfig,
   type RetryMiddlewareOptions,
 } from '@astroid/core';
-
-// Retry configuration and exponential backoff helpers re-exported from the
-// modular `retry` entry point. These provide the full retry policy surface
-// for callers who want to configure retry behaviour independently of the
-// HTTP client.
-export {
-  createRetryMiddleware,
-  retryMiddleware,
-  computeRetryDelay,
-  backoffDelay,
-  isRetryableStatus,
-  parseRetryAfter,
-  sleep,
-  type RetryOptions,
-  type RetryConfig,
-  type RetryMiddlewareOptions,
-  type RetryMiddlewareConfig,
-} from './retry.js';
+// Retry policy helpers from the modular `retry` entry point. `createRetryMiddleware`
+// and `retryMiddleware` are already re-exported above; these add the pieces the
+// retry module owns directly.
+export { computeRetryDelay, type RetryMiddlewareConfig } from './retry.js';
 export {
   createRateLimiterMiddleware,
   rateLimiterMiddleware,
