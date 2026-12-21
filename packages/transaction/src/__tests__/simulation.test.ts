@@ -20,7 +20,13 @@ function buildSampleXdr(): string {
     fee: '100',
     networkPassphrase: Networks.TESTNET,
   })
-    .addOperation(Operation.payment({ destination: keypair.publicKey(), asset: Asset.native(), amount: '1' }))
+    .addOperation(
+      Operation.payment({
+        destination: keypair.publicKey(),
+        asset: Asset.native(),
+        amount: '1',
+      }),
+    )
     .setTimeout(30)
     .build()
     .toXDR();
@@ -49,28 +55,42 @@ describe('simulateTransaction wrapper', () => {
     const transactionXdr = buildSampleXdr();
     const simResult = {
       success: true,
-      feeCharged: '100',
-      resultXdr: 'AAAA==',
-      policyCompliance: { compliant: true },
+      status: 'success',
+      estimatedFee: 150,
+      resourceUsage: { cpuInstructions: 1000 },
     };
     const { http, fetch } = client(async () => jsonResponse(simResult));
 
-    const res = await simulateTransaction(transactionXdr, { client: http, networkPassphrase: Networks.TESTNET });
+    const res = await simulateTransaction(transactionXdr, {
+      client: http,
+      networkPassphrase: Networks.TESTNET,
+    });
 
-    expect(res).toMatchObject({ viable: true, success: true });
+    expect(res).toMatchObject({ viable: true, success: true, status: 'success' });
+    expect(res.remote?.data).toEqual(simResult);
+    expect(res.estimatedFee).toBe(150);
+    expect(res.resourceUsage).toEqual({ cpuInstructions: 1000 });
     expect(fetch).toHaveBeenCalledOnce();
     const [url, init] = fetch.mock.calls[0]!;
     expect(String(url)).toContain('/transactions/simulate');
     expect((init as RequestInit).method).toBe('POST');
-    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ transactionXdr });
+    expect(JSON.parse(String((init as RequestInit).body))).toEqual({
+      transactionXdr,
+    });
   });
 
   it('accepts a full simulation request object with walletId and networkPassphrase', async () => {
     const transactionXdr = buildSampleXdr();
     const simResult = {
       success: false,
-      feeCharged: '100',
-      diagnostics: { code: 'op_underfunded', message: 'Not enough balance' },
+      status: 'failed',
+      code: 'SIMULATION_FAILED',
+      message: 'Not enough balance',
+      diagnostics: {
+        stellarCode: 'tx_failed',
+        operationCode: 'op_underfunded',
+        detail: 'Not enough balance',
+      },
     };
     const { http, fetch } = client(async () => jsonResponse(simResult));
 
@@ -80,7 +100,14 @@ describe('simulateTransaction wrapper', () => {
       networkPassphrase: Networks.TESTNET,
     });
 
-    expect(res).toMatchObject({ viable: false, success: false, status: 'failed' });
+    expect(res).toMatchObject({
+      viable: false,
+      success: false,
+      status: 'failed',
+      errorCode: 'SIMULATION_FAILED',
+      errorMessage: 'Not enough balance',
+      diagnostics: { stellarCode: 'tx_failed', operationCode: 'op_underfunded' },
+    });
     const [, init] = fetch.mock.calls[0]!;
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({
       transactionXdr,

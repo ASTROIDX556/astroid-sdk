@@ -102,6 +102,9 @@ function updateBudgetUtilization(
  * optimistically. Failed requests restore their exact previous cache values;
  * settled requests invalidate all affected budget and agent-allocation data.
  *
+ * @param options Optional cache behavior. Set `optimisticUtilization` to
+ *   preview limit changes in a cached utilization snapshot before the server
+ *   responds; failures roll the snapshot back.
  * @returns A TanStack Query mutation with `mutate({ id, params })`, `isPending`,
  *   `error`, etc.
  *
@@ -183,10 +186,26 @@ export function useUpdateBudgetMutation(
 }
 
 /**
+ * Options for {@link useUpdateBudget}.
+ *
+ * Accepts the shared invalidation options. `optimisticUtilization` is kept for
+ * callers that opt in explicitly: cached utilization snapshots are always
+ * updated optimistically and rolled back when the mutation fails.
+ */
+export interface UseUpdateBudgetOptions
+  extends MutationInvalidationOptions<Budget, UpdateBudgetVariables> {
+  /** Preview a changed `limitAmount` in cached utilization while pending. */
+  optimisticUtilization?: boolean;
+}
+
+/**
  * Backwards-compatible alias for {@link useUpdateBudgetMutation}.
  *
+ * @param options Optional invalidation options.
  * @returns The optimistic budget update mutation.
  */
-export function useUpdateBudget(): UseMutationResult<Budget, Error, UpdateBudgetVariables> {
-  return useUpdateBudgetMutation();
+export function useUpdateBudget(
+  options?: UseUpdateBudgetOptions,
+): UseMutationResult<Budget, Error, UpdateBudgetVariables> {
+  return useUpdateBudgetMutation(options);
 }

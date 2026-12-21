@@ -19,6 +19,7 @@ export {
   useUpdateBudget,
   useUpdateBudgetMutation,
   type UpdateBudgetVariables,
+  type UseUpdateBudgetOptions,
 } from './useUpdateBudget.js';
 export { useRevokeBudget, type RevokeBudgetOptions } from './useRevokeBudget.js';
 export {

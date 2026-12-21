@@ -233,6 +233,11 @@ describe('Zod schemas — valid payloads', () => {
     expect(result.success).toBe(true);
   });
 
+  it('AgentResponseSchema validates the API agent response and rejects malformed payloads', () => {
+    expect(AgentResponseSchema.safeParse(validAgent).success).toBe(true);
+    expect(AgentResponseSchema.safeParse({ ...validAgent, status: 'RUNNING' }).success).toBe(false);
+  });
+
   it('WalletSchema validates a correct wallet', () => {
     const result = WalletSchema.safeParse(validWallet);
     expect(result.success).toBe(true);
