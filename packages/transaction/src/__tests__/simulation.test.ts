@@ -25,20 +25,6 @@ function buildSampleXdr(): string {
     .build()
     .toXDR();
 }
-import { TransactionSimulationError } from '../errors.js';
-import { simulateTransaction } from '../simulation.js';
-
-function buildSampleXdr(): string {
-  const keypair = Keypair.random();
-  return new TransactionBuilder(new Account(keypair.publicKey(), '1'), {
-    fee: '100',
-    networkPassphrase: Networks.TESTNET,
-  })
-    .addOperation(Operation.payment({ destination: keypair.publicKey(), asset: Asset.native(), amount: '1' }))
-    .setTimeout(30)
-    .build()
-    .toXDR();
-}
 
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify({ success: true, data }), {
@@ -95,8 +81,6 @@ describe('simulateTransaction wrapper', () => {
     expect(res.remote?.data).toEqual(simResult);
     expect(res.estimatedFee).toBe(150);
     expect(res.resourceUsage).toEqual({ cpuInstructions: 1000 });
-    const res = await simulateTransaction(transactionXdr, { client: http, networkPassphrase: Networks.TESTNET });
-
     expect(res).toMatchObject({ viable: true, success: true });
     expect(fetch).toHaveBeenCalledOnce();
     const [url, init] = fetch.mock.calls[0]!;
