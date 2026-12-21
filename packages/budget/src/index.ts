@@ -10,15 +10,19 @@ export {
   CreateBudgetThresholdDtoSchema,
   UpdateBudgetThresholdDtoSchema,
   SetBudgetThresholdsDtoSchema,
+  BudgetUtilizationSchema,
   parseCreateBudgetDto,
   parseUpdateBudgetDto,
   parseCreateBudgetThresholdDto,
+  parseBudgetUtilizationDto,
   isValidCreateBudgetDto,
   isValidUpdateBudgetDto,
   isValidCreateBudgetThresholdDto,
+  isValidBudgetUtilizationDto,
   type CreateBudgetDto,
   type UpdateBudgetDto,
   type CreateBudgetThresholdDto,
+  type ValidatedBudgetUtilization,
 } from './schemas.js';
 
 export * from "./threshold-notifications.js";
