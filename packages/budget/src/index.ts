@@ -78,6 +78,13 @@ export {
   type BudgetThresholdSubject,
 } from './thresholds.js';
 export {
+  DEFAULT_UTILIZATION_THRESHOLDS,
+  checkBudgetUtilization,
+  type BudgetStatus,
+  type BudgetStatusWarning,
+  type BudgetUtilizationOptions,
+} from './utilization-check.js';
+export {
   assertValidThresholdPercent,
   assertValidUtilizationThreshold,
   createBudgetAlert,

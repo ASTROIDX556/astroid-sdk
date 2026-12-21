@@ -25,6 +25,31 @@ import type { Budget } from './entities.js';
 import type { BudgetPeriod } from './enums.js';
 import type { PaginationParams } from './common.js';
 
+/**
+ * Minimal budget DTO used for client-side utilization checks.
+ *
+ * Any API `Budget` entity satisfies this shape. `limitAmount` is a decimal
+ * string so calculations can stay exact, and `currentSpent` passed to
+ * `checkBudgetUtilization` uses the same smallest-unit precision as
+ * `limitAmount` (for example 7 decimal places for Stellar amounts).
+ */
+export interface BudgetDto {
+  /** The budget id. */
+  id: string;
+  /** Total allocated limit for the active period, as a decimal string. */
+  limitAmount: DecimalString;
+  /** Optional budget name. */
+  name?: string;
+  /** Optional asset or currency code. */
+  currency?: string;
+  /** Optional budget period. */
+  period?: BudgetPeriod;
+  /** Optional server-reported amount already spent. */
+  spent?: DecimalString;
+  /** Optional server-reported remaining amount. */
+  remaining?: DecimalString;
+}
+
 /** A prospective spend draw to simulate against a budget. */
 export interface BudgetSimulationInput {
   /** Asset identifier (e.g. `"XLM"`, `"USDC"`, `"USDC:G...Issuer"`). */
