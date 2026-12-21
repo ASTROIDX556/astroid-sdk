@@ -6,6 +6,11 @@ import {
 } from '@tanstack/react-query';
 import { queryKeys, useAstroidClient } from '../hooks.js';
 import { agentBudgetKeys } from './useAgentBudget.js';
+import {
+  invalidateKeys,
+  resolveInvalidationKeys,
+  type MutationInvalidationOptions,
+} from './invalidation.js';
 import type { Budget, BudgetUtilization, UpdateBudgetInput } from '@astroid/types';
 
 /** Variables for the `useUpdateBudget` mutation. */
@@ -105,7 +110,9 @@ function updateBudgetUtilization(
  * updateBudget.mutate({ id: 'bud_abc123', params: { limitAmount: '2500' } });
  * ```
  */
-export function useUpdateBudgetMutation(): UseMutationResult<Budget, Error, UpdateBudgetVariables> {
+export function useUpdateBudgetMutation(
+  options?: MutationInvalidationOptions<Budget, UpdateBudgetVariables>,
+): UseMutationResult<Budget, Error, UpdateBudgetVariables> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
 
@@ -155,13 +162,21 @@ export function useUpdateBudgetMutation(): UseMutationResult<Budget, Error, Upda
         if (value !== undefined) queryClient.setQueryData(key, value);
       }
     },
-    onSettled: async (_data, _error, { id }) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.budgets.detail(id) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.budgets.utilization(id) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.budgets.all }),
-        queryClient.invalidateQueries({ queryKey: agentBudgetKeys.root }),
-      ]);
+    onSettled: async (data, _error, variables) => {
+      if (options?.invalidateOnSuccess !== false) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.budgets.detail(variables.id) }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.budgets.utilization(variables.id) }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.budgets.all }),
+          queryClient.invalidateQueries({ queryKey: agentBudgetKeys.root }),
+        ]);
+      }
+      if (data !== undefined) {
+        await invalidateKeys(
+          queryClient,
+          resolveInvalidationKeys(options?.invalidateQueries, data, variables),
+        );
+      }
     },
   });
 }

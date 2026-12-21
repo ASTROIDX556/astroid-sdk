@@ -9,6 +9,11 @@ import {
 } from '@tanstack/react-query';
 import { queryKeys, useAstroidClient } from '../hooks.js';
 import { agentBudgetKeys } from './useAgentBudget.js';
+import {
+  invalidateKeys,
+  resolveInvalidationKeys,
+  type MutationInvalidationOptions,
+} from './invalidation.js';
 import type {
   Budget,
   BudgetAdjustmentRequest,
@@ -64,9 +69,23 @@ export async function invalidateBudgetMutations(
   await Promise.all(invalidations);
 }
 
+/** Options for {@link useUpdateBudget}. */
+export type UpdateBudgetMutationOptions = Omit<
+  UseMutationOptions<Budget, Error, UpdateBudgetMutationVariables>,
+  'mutationFn'
+> &
+  MutationInvalidationOptions<Budget, UpdateBudgetMutationVariables>;
+
+/** Options for {@link useAllocateBudget}. */
+export type AllocateBudgetMutationOptions = Omit<
+  UseMutationOptions<BudgetAdjustmentResponse, Error, AllocateBudgetVariables>,
+  'mutationFn'
+> &
+  MutationInvalidationOptions<BudgetAdjustmentResponse, AllocateBudgetVariables>;
+
 /** Update a budget allocation or configuration field. */
 export function useUpdateBudget(
-  options?: Omit<UseMutationOptions<Budget, Error, UpdateBudgetMutationVariables>, 'mutationFn'>,
+  options?: UpdateBudgetMutationOptions,
 ): UseMutationResult<Budget, Error, UpdateBudgetMutationVariables> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
@@ -74,7 +93,13 @@ export function useUpdateBudget(
     ...options,
     mutationFn: ({ budgetId, input }) => astroid.budgets.update(budgetId, input),
     onSuccess: async (data, variables, context) => {
-      await invalidateBudgetMutations(queryClient, variables.budgetId);
+      if (options?.invalidateOnSuccess !== false) {
+        await invalidateBudgetMutations(queryClient, variables.budgetId);
+      }
+      await invalidateKeys(
+        queryClient,
+        resolveInvalidationKeys(options?.invalidateQueries, data, variables),
+      );
       if (options?.onSuccess) await options.onSuccess(data, variables, context);
     },
   });
@@ -82,7 +107,7 @@ export function useUpdateBudget(
 
 /** Request a dynamic budget allocation adjustment. */
 export function useAllocateBudget(
-  options?: Omit<UseMutationOptions<BudgetAdjustmentResponse, Error, AllocateBudgetVariables>, 'mutationFn'>,
+  options?: AllocateBudgetMutationOptions,
 ): UseMutationResult<BudgetAdjustmentResponse, Error, AllocateBudgetVariables> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
@@ -91,7 +116,13 @@ export function useAllocateBudget(
     mutationFn: ({ budgetId, amount, justification }) =>
       astroid.budgets.requestAdjustment(budgetId, amount, justification),
     onSuccess: async (data, variables, context) => {
-      await invalidateBudgetMutations(queryClient, variables.budgetId);
+      if (options?.invalidateOnSuccess !== false) {
+        await invalidateBudgetMutations(queryClient, variables.budgetId);
+      }
+      await invalidateKeys(
+        queryClient,
+        resolveInvalidationKeys(options?.invalidateQueries, data, variables),
+      );
       if (options?.onSuccess) await options.onSuccess(data, variables, context);
     },
   });
@@ -107,7 +138,11 @@ export function useUpdateBudgetThreshold(
       UpdateBudgetThresholdMutationContext
     >,
     'mutationFn'
-  >,
+  > &
+    MutationInvalidationOptions<
+      BudgetAlert,
+      UpdateBudgetThresholdMutationVariables
+    >,
 ): UseMutationResult<
   BudgetAlert,
   Error,
@@ -173,7 +208,13 @@ export function useUpdateBudgetThreshold(
       if (options?.onError) await options.onError(error, variables, context);
     },
     onSuccess: async (data, variables, context) => {
-      await invalidateBudgetMutations(queryClient, variables.budgetId);
+      if (options?.invalidateOnSuccess !== false) {
+        await invalidateBudgetMutations(queryClient, variables.budgetId);
+      }
+      await invalidateKeys(
+        queryClient,
+        resolveInvalidationKeys(options?.invalidateQueries, data, variables),
+      );
       if (options?.onSuccess) await options.onSuccess(data, variables, context);
     },
   });

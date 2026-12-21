@@ -16,6 +16,11 @@ import {
 } from '@tanstack/react-query';
 import { queryKeys, useAstroidClient } from '../hooks.js';
 import { agentBudgetKeys } from './useAgentBudget.js';
+import {
+  invalidateKeys,
+  resolveInvalidationKeys,
+  type MutationInvalidationOptions,
+} from './invalidation.js';
 import type { Budget, CreateBudgetInput } from '@astroid/types';
 
 /** TypeScript alias for budget creation mutation variables. */
@@ -28,7 +33,8 @@ export type CreateBudgetResponse = Budget;
  * Options accepted by {@link useCreateBudget}.
  */
 export interface UseCreateBudgetOptions
-  extends Omit<UseMutationOptions<Budget, Error, CreateBudgetInput>, 'mutationFn'> {
+  extends Omit<UseMutationOptions<Budget, Error, CreateBudgetInput>, 'mutationFn'>,
+    MutationInvalidationOptions<Budget, CreateBudgetInput> {
   /**
    * Whether to invalidate only budget list queries rather than all budget queries.
    * Default: false (invalidates all queries under the budget domain).
@@ -86,17 +92,23 @@ export function useCreateBudget(options?: UseCreateBudgetOptions): UseCreateBudg
     ...options,
     mutationFn: (input: CreateBudgetInput) => astroid.budgets.create(input),
     onSuccess: async (data, variables, context) => {
-      const invalidations = [
-        options?.invalidateListsOnly
-          ? queryClient.invalidateQueries({ queryKey: queryKeys.budgets.list() })
-          : queryClient.invalidateQueries({ queryKey: queryKeys.budgets.all }),
-      ];
-      if (data.agentId) {
-        invalidations.push(
-          queryClient.invalidateQueries({ queryKey: agentBudgetKeys.all(data.agentId) }),
-        );
+      if (options?.invalidateOnSuccess !== false) {
+        const invalidations = [
+          options?.invalidateListsOnly
+            ? queryClient.invalidateQueries({ queryKey: queryKeys.budgets.list() })
+            : queryClient.invalidateQueries({ queryKey: queryKeys.budgets.all }),
+        ];
+        if (data.agentId) {
+          invalidations.push(
+            queryClient.invalidateQueries({ queryKey: agentBudgetKeys.all(data.agentId) }),
+          );
+        }
+        await Promise.all(invalidations);
       }
-      await Promise.all(invalidations);
+      await invalidateKeys(
+        queryClient,
+        resolveInvalidationKeys(options?.invalidateQueries, data, variables),
+      );
       if (options?.onSuccess) {
         await options.onSuccess(data, variables, context);
       }

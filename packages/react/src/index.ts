@@ -6,7 +6,19 @@ export {
   type UpdateBudgetMutationVariables,
   type AllocateBudgetVariables,
   type UpdateBudgetThresholdMutationVariables,
+  type UpdateBudgetMutationOptions,
+  type AllocateBudgetMutationOptions,
 } from './hooks/use-budget-mutations.js';
+export {
+  resolveInvalidationKeys,
+  invalidateKeys,
+  runMutationInvalidation,
+  type InvalidationKeySource,
+  type MutationInvalidationOptions,
+} from './hooks/invalidation.js';
+export type { AgentMutationOptions } from './hooks/useAgents.js';
+export type { PolicyMutationOptions } from './hooks/use-policies.js';
+export type { TransactionMutationOptions } from './hooks/use-transactions.js';
 export {
   useAstroid,
   useAstroidClient,
