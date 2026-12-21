@@ -1,5 +1,6 @@
 import { Networks, TransactionBuilder } from '@stellar/stellar-base';
 import type { FeeBumpTransaction, Transaction } from '@stellar/stellar-base';
+import { z } from 'zod';
 import type {
   PolicyBudgetImpact,
   PolicyRiskAssessment,
@@ -24,6 +25,7 @@ import type { DecodedTxPayload } from './decoder.js';
 import { decodeTransactionXDR } from './decoder.js';
 import {
   TransactionSimulationError,
+  mapSimulationFailure,
   normalizeTransactionError,
   parseSimulationError,
 } from './errors.js';
@@ -45,6 +47,60 @@ export interface SimulationOptions {
     post<T>(path: string, body?: unknown): Promise<{ data: T }>;
   };
 }
+
+/**
+ * Validate an untrusted simulation API envelope against the shared Zod contract.
+ *
+ * @param response Raw response payload from `/transactions/simulate`.
+ * @returns A typed, parsed simulation response envelope.
+ * @throws {TransactionSimulationError} When the payload is not a simulation response object.
+ *
+ * @example
+ * ```ts
+ * const payload = validateSimulationResponse({ status: 'success', estimatedFee: 150 });
+ * ```
+ */
+/** Zod schema for a raw transaction simulation API response. */
+export const TransactionSimulationResponseSchema = z
+  .object({
+    success: z.boolean().optional(),
+    status: z.union([
+      z.literal('success'),
+      z.literal('failed'),
+      z.literal('fee_bump_required'),
+      z.literal('policy_violation'),
+      z.string(),
+    ]).optional(),
+    estimatedFee: z.union([z.number(), z.string()]).optional(),
+    fee: z.union([z.number(), z.string()]).optional(),
+    minResourceFee: z.union([z.number(), z.string()]).optional(),
+    resourceUsage: z.record(z.string(), z.unknown()).optional(),
+    diagnostics: z.record(z.string(), z.unknown()).optional(),
+    policyEvaluation: z.record(z.string(), z.unknown()).optional(),
+    violations: z.array(z.unknown()).optional(),
+  })
+  .passthrough();
+
+/** DTO inferred from {@link TransactionSimulationResponseSchema}. */
+export type InferredTransactionSimulationResponse = z.infer<
+  typeof TransactionSimulationResponseSchema
+>;
+
+/** Validate and narrow a raw transaction simulation response. */
+export function validateSimulationResponse(response: unknown): InferredTransactionSimulationResponse {
+  const parsed = TransactionSimulationResponseSchema.safeParse(response);
+  if (!parsed.success) {
+    throw new TransactionSimulationError('Simulation response payload is invalid', {
+      code: 'MALFORMED_RESPONSE',
+      status: 400,
+      details: { issues: parsed.error.issues },
+    });
+  }
+  return parsed.data;
+}
+
+/** Alias for {@link validateSimulationResponse}. */
+export const validateTransactionSimulationResponse = validateSimulationResponse;
 
 export interface SimulationRequest {
   transactionXdr: string;
@@ -1206,17 +1262,30 @@ export async function simulateTransaction(
       result.errorMessage = remote.errorMessage;
       if (result.errorCode !== undefined && result.errorMessage !== undefined) {
         result.failureReasons = withLeadingReason(remote.failureReasons, result.errorMessage);
-        result.error = parseSimulationError(remote.data ?? {}, {
+        const richPayload = remote.data ?? {};
+        const mappedPayload = {
+          code: result.errorCode,
+          message: result.errorMessage,
+          diagnostics: remote.diagnostics,
+          policyEvaluation: remote.policyEvaluation,
+          violations: remote.policyEvaluation?.violations,
+          data: richPayload,
+        };
+        const parsedError = parseSimulationError(richPayload, {
           code: result.errorCode,
           fallbackMessage: result.errorMessage,
           status: 400,
           transactionXdr: xdr,
-          details: {
-            policyEvaluation: remote.policyEvaluation,
-            violations: remote.policyEvaluation?.violations,
-            data: remote.data,
-          },
+          details: mappedPayload,
         });
+        const insufficientBalance =
+          remote.diagnostics?.operationCode === 'op_underfunded' ||
+          remote.diagnostics?.stellarCode === 'tx_insufficient_balance';
+        result.error = policyViolation
+          ? mapSimulationFailure(mappedPayload, result.errorMessage, xdr)
+          : insufficientBalance
+            ? mapSimulationFailure(mappedPayload, result.errorMessage, xdr)
+            : parsedError;
       }
     }
   }

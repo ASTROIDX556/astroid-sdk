@@ -7,11 +7,17 @@ import { ZodError } from 'zod';
 import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-base';
 import { HttpClient } from '@astroid/core';
 import {
+  InsufficientBalanceError,
+  SimulationPolicyViolationError,
+  TransactionSimulationError,
+  mapSimulationError,
+  mapSimulationFailure,
+} from '../errors.js';
+import {
   parseTransactionSimulationRequest as parseSharedSimulationRequest,
   TransactionSimulationRequestSchema,
   validateTransactionSimulationRequest,
 } from '@astroid/types';
-import { TransactionSimulationError } from '../errors.js';
 import { simulateTransaction } from '../simulation.js';
 
 function buildSampleXdr(): string {
@@ -49,6 +55,26 @@ function client(fetchImpl: typeof fetch): { http: HttpClient; fetch: ReturnType<
   });
   return { http, fetch: fetchMock };
 }
+
+describe('simulation failure mapping', () => {
+  it('maps policy violations to a dedicated simulation error', () => {
+    const error = mapSimulationFailure({
+      code: 'POLICY_VIOLATION',
+      violations: [{ message: 'Daily limit exceeded' }],
+    });
+    expect(error).toBeInstanceOf(SimulationPolicyViolationError);
+  });
+
+  it('maps Stellar underfunded codes to insufficient balance', () => {
+    const error = mapSimulationFailure({ diagnostics: { operationCode: 'op_underfunded' } });
+    expect(error).toBeInstanceOf(InsufficientBalanceError);
+  });
+
+  it('falls back to a generic simulation error and exposes the mapping alias', () => {
+    const error = mapSimulationError({ code: 'tx_failed', message: 'Transaction failed' });
+    expect(error).toBeInstanceOf(TransactionSimulationError);
+  });
+});
 
 describe('simulateTransaction wrapper', () => {
   it('sends the transaction XDR string to /transactions/simulate and returns the result', async () => {

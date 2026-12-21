@@ -10,6 +10,10 @@ export * from './decoder.js';
 export {
   simulateTransaction,
   simulateTransactionFee,
+  validateSimulationResponse,
+  validateTransactionSimulationResponse,
+  TransactionSimulationResponseSchema,
+  type InferredTransactionSimulationResponse,
   type SimulationOptions,
   type SimulationRequest,
   type SimulationResult,
@@ -46,6 +50,17 @@ export * from './budget-delegation.js';
 export * from './policy-builders.js';
 export * from './policy-submitter.js';
 export * from './batch.js';
+export {
+  AstroidTransactionError,
+  TransactionSimulationError,
+  TransactionSubmissionError,
+  SimulationPolicyViolationError,
+  SimulationInsufficientBalanceError,
+  InsufficientBalanceError,
+  mapSimulationFailure,
+  mapSimulationError,
+  normalizeTransactionError,
+} from './errors.js';
 export { TransactionsResource, TransactionResource, type ProposalListParams } from './resource.js';
 export * from './simulator.js';
 
