@@ -86,19 +86,19 @@ export type PolicyId = string & { readonly __brand: 'PolicyId' };
 export type BudgetId = string & { readonly __brand: 'BudgetId' };
 
 export function isAgentId(value: unknown): value is AgentId {
-  return typeof value === 'string' && /^agt_[a-zA-Z0-9]{12,}$/.test(value);
+  return typeof value === 'string' && /^agt_[a-zA-Z0-9_-]*$/.test(value);
 }
 
 export function isWalletId(value: unknown): value is WalletId {
-  return typeof value === 'string' && /^wal_[a-zA-Z0-9]{12,}$/.test(value);
+  return typeof value === 'string' && /^w_[a-zA-Z0-9_-]*$/.test(value);
 }
 
 export function isPolicyId(value: unknown): value is PolicyId {
-  return typeof value === 'string' && /^pol_[a-zA-Z0-9]{12,}$/.test(value);
+  return typeof value === 'string' && /^pol_[a-zA-Z0-9_-]*$/.test(value);
 }
 
 export function isBudgetId(value: unknown): value is BudgetId {
-  return typeof value === 'string' && /^bud_[a-zA-Z0-9]{12,}$/.test(value);
+  return typeof value === 'string' && /^bdt_[a-zA-Z0-9_-]*$/.test(value);
 }
 
 export function formatAgentId(id: string): AgentId {

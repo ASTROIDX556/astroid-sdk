@@ -142,5 +142,8 @@ export function sanitizeListAgentsParams<T extends Partial<ListAgentsParams>>(pa
   for (const [key, value] of Object.entries(sanitized)) {
     if (value === undefined) delete sanitized[key];
   }
+  if (sanitized.order !== undefined && sanitized.order !== 'asc' && sanitized.order !== 'desc') {
+    delete sanitized.order;
+  }
   return sanitized as T;
 }

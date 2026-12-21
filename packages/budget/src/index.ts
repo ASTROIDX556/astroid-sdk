@@ -118,6 +118,16 @@ export {
   type BudgetExpenditureSummary,
   type BudgetExpenditureSummaryParams,
 } from './expenditure.js';
+export {
+  CreateBudgetInputSchema,
+  UpdateBudgetInputSchema,
+  SetBudgetThresholdsInputSchema,
+  BudgetThresholdResponseSchema,
+  type ValidatedCreateBudgetInput,
+  type ValidatedUpdateBudgetInput,
+  type ValidatedSetBudgetThresholdsInput,
+  type BudgetThresholdResponse,
+} from './schemas.js';
 
 import { Resource, type RequestOptionsExtras } from '@astroid/core';
 import type {

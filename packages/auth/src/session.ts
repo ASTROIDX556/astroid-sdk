@@ -389,7 +389,8 @@ export class SessionManager {
         console.warn('Failed to read tokens from storage:', err);
       }
     }
-    if (!this.tokenStorage || this.accessToken !== undefined) return this.accessToken;
+    if (!this.tokenStorage) return undefined;
+    if (this.accessToken !== undefined) return undefined;
     try {
       const token = await this.tokenStorage.getToken();
       if (!token) return undefined;

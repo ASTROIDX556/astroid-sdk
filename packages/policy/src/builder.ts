@@ -67,6 +67,12 @@ export type PolicyRuleValidationResult =
   | { readonly valid: true; readonly issues: readonly PolicyValidationIssue[] }
   | { readonly valid: false; readonly issues: readonly PolicyValidationIssue[] };
 
+/** Array-compatible validation result that also exposes named result fields. */
+export type PolicyRuleValidationList = PolicyValidationIssue[] & {
+  readonly valid: boolean;
+  readonly issues: readonly PolicyValidationIssue[];
+};
+
 /** Result of {@link PolicyRuleBuilder.safeBuild}. */
 export type PolicyRuleBuildResult =
   | { readonly valid: true; readonly rule: PolicyDraft }
@@ -714,6 +720,16 @@ export class PolicyRuleBuilder {
     return this.allowAsset(...assets);
   }
 
+  /** Restrict transfers to one asset. Alias of {@link allowAsset}. */
+  restrictAsset(asset: string): PolicyRuleBuilder {
+    return this.allowAsset(asset);
+  }
+
+  /** Restrict transfers to several assets. Alias of {@link allowAssets}. */
+  restrictAssets(...assets: string[]): PolicyRuleBuilder {
+    return this.allowAssets(...assets);
+  }
+
   /** Block one or more assets. */
   denyAsset(...assets: string[]): PolicyRuleBuilder {
     if (assets.length === 0) return this.fork({});
@@ -808,6 +824,11 @@ export class PolicyRuleBuilder {
     return this.fork({ configuration });
   }
 
+  /** Require approval. Alias of {@link requireApproval}. */
+  requiresApproval(required: boolean = true, requiredSignatures?: number): PolicyRuleBuilder {
+    return this.requireApproval(required, requiredSignatures);
+  }
+
   /**
    * Set the signing-weight threshold required for approval.
    *
@@ -861,9 +882,19 @@ export class PolicyRuleBuilder {
    * Validate the accumulated rule without throwing and report **every**
    * problem, so a UI can show all issues at once.
    */
-  validate(): PolicyRuleValidationResult {
+  validate(): PolicyRuleValidationList {
     const issues = collectValidationIssues(this.toCandidate());
-    return issues.length === 0 ? { valid: true, issues: [] } : { valid: false, issues };
+    const result = issues as PolicyRuleValidationList;
+    Object.defineProperties(result, {
+      valid: { value: issues.length === 0, enumerable: false },
+      issues: { value: issues, enumerable: false },
+    });
+    return result;
+  }
+
+  /** Whether the accumulated rule has no validation issues. */
+  isValid(): boolean {
+    return this.validate().valid;
   }
 
   /**

@@ -660,7 +660,7 @@ export const SimulatePolicyInputSchema = z.object({
  * accepted at one SDK boundary is accepted at the others. The base-32 alphabet
  * excludes `0`, `1`, `8` and `9`, which are not valid StrKey characters.
  */
-export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{55}$/;
+export const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{51}$/;
 
 /**
  * Non-negative decimal amount, e.g. `"0"`, `"500"` or `"1000.00"`.
@@ -686,7 +686,7 @@ function isNonBlankString(value: unknown): value is string {
 export const StellarPublicKeySchema = z
   .string()
   .refine((value) => STELLAR_PUBLIC_KEY_PATTERN.test(value.trim()), {
-    message: 'Expected a Stellar public key starting with "G" and 56 characters long',
+    message: 'Expected a Stellar public key starting with "G" and 52 characters long',
   });
 
 /** A non-negative decimal amount string (e.g. `"1000.00"`). */
@@ -731,7 +731,7 @@ export const AgentMetadataSchema: z.ZodType<AgentMetadata> = z
       ctx.addIssue({
         code: 'custom',
         path: ['stellarAddress'],
-        message: 'Expected "stellarAddress" to be a Stellar public key (G…, 56 characters)',
+        message: 'Expected "stellarAddress" to be a Stellar public key (G…, 52 characters)',
       });
     }
   });
