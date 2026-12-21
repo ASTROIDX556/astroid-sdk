@@ -31,8 +31,23 @@
 
 import type { FeeBumpTransaction, Transaction } from '@stellar/stellar-base';
 import { Networks } from '@stellar/stellar-base';
-import type { HttpClient } from '@astroid/core';
-import { AstroidError, NetworkError, mapStellarError } from '@astroid/errors';
+import { backoffDelay, isRetryableStatus, sleep as coreSleep, type HttpClient } from '@astroid/core';
+import {
+  AstroidError,
+  NetworkError,
+  isAuthenticationError,
+  isConflictError,
+  isForbiddenError,
+  isInsufficientFundsError,
+  isNetworkError,
+  isNotFoundError,
+  isPolicyViolationError,
+  isRateLimitError,
+  isServerError,
+  isTimeoutError,
+  isValidationError,
+  mapStellarError,
+} from '@astroid/errors';
 import type {
   Transaction as ApiTransaction,
   TransactionResultCodes,
@@ -52,9 +67,51 @@ export interface TransactionSubmissionBody {
   transactionXdr: string;
 }
 
+/**
+ * Retry configuration for transient network or RPC failures during transaction
+ * submission.
+ */
+export interface TransactionRetryOptions {
+  /**
+   * Maximum total number of submission attempts (including the initial attempt).
+   * Must be at least `1`. Defaults to `3` when retry is enabled.
+   */
+  maxAttempts?: number;
+  /**
+   * Initial backoff delay in milliseconds before the first retry.
+   * Subsequent retries grow exponentially (`initialDelayMs * backoffFactor ** (attempt - 1)`).
+   * Defaults to `250`.
+   */
+  initialDelayMs?: number;
+  /**
+   * Maximum backoff delay cap in milliseconds. Defaults to `10_000`.
+   */
+  maxDelayMs?: number;
+  /**
+   * Exponential growth multiplier applied between retry attempts. Defaults to `2`.
+   */
+  backoffFactor?: number;
+  /**
+   * Whether to apply full jitter to the backoff delay. Defaults to `false` for
+   * predictable exponential backoff.
+   */
+  jitter?: boolean;
+  /**
+   * Optional custom sleep implementation (primarily for deterministic testing).
+   */
+  sleep?: (ms: number) => Promise<void>;
+}
+
 /** Network context used when validating a transaction envelope for submission. */
 export interface TransactionSubmissionOptions {
   networkPassphrase?: string;
+  /**
+   * Optional retry policy for transient network, timeout, rate-limit, or 5xx
+   * RPC/API errors. Pass `true` to use defaults or an object to customize
+   * `maxAttempts`, `initialDelayMs`, `maxDelayMs`, and `backoffFactor`.
+   * Defaults to disabled (single attempt).
+   */
+  retry?: TransactionRetryOptions | boolean;
 }
 
 /**
@@ -103,8 +160,20 @@ export async function submitSignedTransaction(
   options: TransactionSubmissionOptions = {},
 ): Promise<ApiTransaction> {
   const body = formatTransactionForSubmission(source, options);
-  const res = await client.post<ApiTransaction>('/transactions/submit', body);
-  return res.data;
+  const retryConfig = resolveRetryConfig(options.retry);
+
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await client.post<ApiTransaction>('/transactions/submit', body);
+      return res.data;
+    } catch (error) {
+      if (attempt < retryConfig.maxAttempts && isTransientSubmissionError(error)) {
+        await retryConfig.sleep(computeRetryDelay(attempt, retryConfig));
+        continue;
+      }
+      throw error;
+    }
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -195,6 +264,13 @@ export interface SubmitTransactionOptions {
   fetch?: typeof fetch;
   /** The request timeout in milliseconds. Defaults to 30 seconds. */
   timeoutMs?: number;
+  /**
+   * Optional retry policy for transient network, timeout, rate-limit, or 5xx
+   * RPC/Horizon errors. Pass `true` to use defaults or an object to customize
+   * `maxAttempts`, `initialDelayMs`, `maxDelayMs`, and `backoffFactor`.
+   * Defaults to disabled (single attempt).
+   */
+  retry?: TransactionRetryOptions | boolean;
 }
 
 /**
@@ -216,6 +292,109 @@ const DEFAULT_HORIZON_URL = 'https://horizon.stellar.org';
 
 /** The default submission timeout, in milliseconds. */
 const DEFAULT_TIMEOUT_MS = 30_000;
+
+/** Default maximum attempts when retry is enabled. */
+const DEFAULT_RETRY_MAX_ATTEMPTS = 3;
+
+/** Default initial backoff delay in milliseconds. */
+const DEFAULT_RETRY_INITIAL_DELAY_MS = 250;
+
+/** Default maximum backoff delay cap in milliseconds. */
+const DEFAULT_RETRY_MAX_DELAY_MS = 10_000;
+
+/** Default exponential backoff multiplier. */
+const DEFAULT_RETRY_BACKOFF_FACTOR = 2;
+
+interface ResolvedRetryConfig {
+  maxAttempts: number;
+  initialDelayMs: number;
+  maxDelayMs: number;
+  backoffFactor: number;
+  jitter: boolean;
+  sleep: (ms: number) => Promise<void>;
+}
+
+function resolveRetryConfig(retry?: TransactionRetryOptions | boolean): ResolvedRetryConfig {
+  if (!retry) {
+    return {
+      maxAttempts: 1,
+      initialDelayMs: DEFAULT_RETRY_INITIAL_DELAY_MS,
+      maxDelayMs: DEFAULT_RETRY_MAX_DELAY_MS,
+      backoffFactor: DEFAULT_RETRY_BACKOFF_FACTOR,
+      jitter: false,
+      sleep: (ms: number) => coreSleep(ms),
+    };
+  }
+  const opts = retry === true ? {} : retry;
+  const maxAttempts = Math.max(1, Math.floor(opts.maxAttempts ?? DEFAULT_RETRY_MAX_ATTEMPTS));
+  const initialDelayMs = Math.max(0, opts.initialDelayMs ?? DEFAULT_RETRY_INITIAL_DELAY_MS);
+  const maxDelayMs = Math.max(initialDelayMs, opts.maxDelayMs ?? DEFAULT_RETRY_MAX_DELAY_MS);
+  const backoffFactor =
+    opts.backoffFactor !== undefined && Number.isFinite(opts.backoffFactor) && opts.backoffFactor >= 1
+      ? opts.backoffFactor
+      : DEFAULT_RETRY_BACKOFF_FACTOR;
+  return {
+    maxAttempts,
+    initialDelayMs,
+    maxDelayMs,
+    backoffFactor,
+    jitter: opts.jitter ?? false,
+    sleep: opts.sleep ?? ((ms: number) => coreSleep(ms)),
+  };
+}
+
+function computeRetryDelay(attempt: number, config: ResolvedRetryConfig): number {
+  return backoffDelay(attempt, {
+    maxRetries: Math.max(0, config.maxAttempts - 1),
+    baseDelayMs: config.initialDelayMs,
+    maxDelayMs: config.maxDelayMs,
+    backoffFactor: config.backoffFactor,
+    jitter: config.jitter,
+  });
+}
+
+/**
+ * Determine whether a transaction submission failure is transient (e.g. a
+ * network error, request timeout, rate limit, or 5xx RPC/server error) and
+ * therefore safe to retry with exponential backoff.
+ *
+ * Validation errors, policy rejections, authentication/authorization failures,
+ * and deterministic Stellar ledger rejections fail fast and always return
+ * `false`.
+ *
+ * @param error The error produced by the submission attempt.
+ * @param status Optional HTTP status code from the response.
+ * @returns `true` if the failure is transient and retryable.
+ */
+export function isTransientSubmissionError(error: unknown, status?: number): boolean {
+  if (
+    isValidationError(error) ||
+    isPolicyViolationError(error) ||
+    isAuthenticationError(error) ||
+    isForbiddenError(error) ||
+    isNotFoundError(error) ||
+    isConflictError(error) ||
+    isInsufficientFundsError(error)
+  ) {
+    return false;
+  }
+
+  if (
+    isNetworkError(error) ||
+    isTimeoutError(error) ||
+    isRateLimitError(error) ||
+    isServerError(error)
+  ) {
+    return true;
+  }
+
+  const effectiveStatus = status ?? (error instanceof AstroidError ? error.status : undefined);
+  if (effectiveStatus !== undefined && isRetryableStatus(effectiveStatus)) {
+    return true;
+  }
+
+  return false;
+}
 
 /**
  * Broadcast a signed transaction envelope to a Stellar Horizon server.
@@ -259,6 +438,7 @@ export async function submitTransaction(
   const horizonUrl = (options.horizonUrl ?? DEFAULT_HORIZON_URL).replace(/\/+$/, '');
   const fetchFn = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const retryConfig = resolveRetryConfig(options.retry);
 
   let envelope: ParsedTransactionEnvelope;
   try {
@@ -271,68 +451,83 @@ export async function submitTransaction(
     };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let response: Response;
-  try {
-    response = await fetchFn(`${horizonUrl}/transactions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ tx: envelope.xdr }).toString(),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    return {
-      successful: false,
-      status: 'FAILED',
-      hash: envelope.hash,
-      error: new NetworkError('Failed to reach the Stellar network.', {
+  for (let attempt = 1; ; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response;
+    try {
+      response = await fetchFn(`${horizonUrl}/transactions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ tx: envelope.xdr }).toString(),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      const networkError = new NetworkError('Failed to reach the Stellar network.', {
         code: 'NETWORK_ERROR',
         cause: error,
-      }),
-    };
-  } finally {
-    clearTimeout(timer);
-  }
+      });
+      if (attempt < retryConfig.maxAttempts && isTransientSubmissionError(networkError)) {
+        await retryConfig.sleep(computeRetryDelay(attempt, retryConfig));
+        continue;
+      }
+      return {
+        successful: false,
+        status: 'FAILED',
+        hash: envelope.hash,
+        error: networkError,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
 
-  const body = await readJsonBody(response);
-  const resultCodes = readResultCodes(body);
-  const hash = readString(body, 'hash');
-  const ledger = readNumber(body, 'ledger');
+    const body = await readJsonBody(response);
+    const resultCodes = readResultCodes(body);
+    const hash = readString(body, 'hash');
+    const ledger = readNumber(body, 'ledger');
 
-  if (!response.ok) {
-    return {
-      successful: false,
-      status: 'FAILED',
-      ...(hash !== undefined ? { hash } : {}),
-      ...(ledger !== undefined ? { ledger } : {}),
-      ...(resultCodes !== undefined ? { resultCodes } : {}),
-      error: mapSubmissionError(body, {
+    if (!response.ok) {
+      const mappedError = mapSubmissionError(body, {
         status: response.status,
         requestId: response.headers.get('x-request-id') ?? undefined,
-      }),
-    };
-  }
+      });
+      if (
+        attempt < retryConfig.maxAttempts &&
+        isTransientSubmissionError(mappedError, response.status)
+      ) {
+        await retryConfig.sleep(computeRetryDelay(attempt, retryConfig));
+        continue;
+      }
+      return {
+        successful: false,
+        status: 'FAILED',
+        ...(hash !== undefined ? { hash } : {}),
+        ...(ledger !== undefined ? { ledger } : {}),
+        ...(resultCodes !== undefined ? { resultCodes } : {}),
+        error: mappedError,
+      };
+    }
 
-  const transactionCode = resultCodes?.transaction;
-  if (transactionCode !== undefined && transactionCode !== 'tx_success') {
+    const transactionCode = resultCodes?.transaction;
+    if (transactionCode !== undefined && transactionCode !== 'tx_success') {
+      return {
+        successful: false,
+        status: 'FAILED',
+        ...(hash !== undefined ? { hash } : {}),
+        ...(ledger !== undefined ? { ledger } : {}),
+        resultCodes,
+        error: mapSubmissionError(body, { status: response.status }),
+      };
+    }
+
     return {
-      successful: false,
-      status: 'FAILED',
-      ...(hash !== undefined ? { hash } : {}),
+      successful: true,
+      status: 'SUCCESS',
+      hash: hash ?? envelope.hash,
       ...(ledger !== undefined ? { ledger } : {}),
-      resultCodes,
-      error: mapSubmissionError(body, { status: response.status }),
+      ...(resultCodes !== undefined ? { resultCodes } : {}),
     };
   }
-
-  return {
-    successful: true,
-    status: 'SUCCESS',
-    hash: hash ?? envelope.hash,
-    ...(ledger !== undefined ? { ledger } : {}),
-    ...(resultCodes !== undefined ? { resultCodes } : {}),
-  };
 }
 
 /**
@@ -368,6 +563,7 @@ export async function submitTransactionToApi(
   options: TransactionSubmissionOptions = {},
 ): Promise<SubmitTransactionResult> {
   const networkPassphrase = options.networkPassphrase ?? Networks.PUBLIC;
+  const retryConfig = resolveRetryConfig(options.retry);
 
   let envelope: ParsedTransactionEnvelope;
   try {
@@ -381,18 +577,26 @@ export async function submitTransactionToApi(
   }
 
   let record: ApiTransaction | undefined;
-  try {
-    const res = await client.post<ApiTransaction>('/transactions/submit', {
-      transactionXdr: envelope.xdr,
-    });
-    record = res.data;
-  } catch (error) {
-    return {
-      successful: false,
-      status: 'FAILED',
-      hash: envelope.hash,
-      error: mapApiSubmissionError(error),
-    };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await client.post<ApiTransaction>('/transactions/submit', {
+        transactionXdr: envelope.xdr,
+      });
+      record = res.data;
+      break;
+    } catch (error) {
+      const mapped = mapApiSubmissionError(error);
+      if (attempt < retryConfig.maxAttempts && isTransientSubmissionError(mapped)) {
+        await retryConfig.sleep(computeRetryDelay(attempt, retryConfig));
+        continue;
+      }
+      return {
+        successful: false,
+        status: 'FAILED',
+        hash: envelope.hash,
+        error: mapped,
+      };
+    }
   }
 
   const ledger = readLedgerFromMetadata(record?.metadata);
@@ -556,11 +760,13 @@ function mapSubmissionError(
     );
   }
 
-  return normalizeTransactionError(
+  const fallbackError = Object.assign(
     new Error(readErrorMessage(body) ?? 'Transaction submission failed.'),
-    'Transaction submission failed.',
-    { isSimulation: false },
+    context.status !== undefined ? { status: context.status } : {},
   );
+  return normalizeTransactionError(fallbackError, 'Transaction submission failed.', {
+    isSimulation: false,
+  });
 }
 
 /**
