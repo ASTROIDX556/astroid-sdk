@@ -1,4 +1,4 @@
-import { Resource, type RequestOptionsExtras } from '@astroid/core';
+import { Resource, type HttpClient, type RequestOptionsExtras } from '@astroid/core';
 import { NotFoundError } from '@astroid/errors';
 import type {
   Agent,
@@ -23,11 +23,18 @@ import {
   validateUpdateAgentParams,
 } from './validation.js';
 import {
+  parseAgentEventSubscriptionOptions,
+  parseListAgentEventsParams,
   assertValidAgentQueryParams,
   assertValidCreateAgentSchema,
   assertValidUpdateAgentSchema,
 } from './schemas.js';
 import { serializeAgentQuery } from './query.js';
+import {
+  sanitizeAgentId,
+  sanitizeCreateAgentParams,
+  sanitizeListAgentsParams,
+} from './sanitize.js';
 
 /** Filters accepted by {@link AgentResource.list}. */
 export type AgentFilterOptions = ListAgentsParams;
@@ -101,10 +108,13 @@ export class AgentResource extends Resource {
    */
   async create(params: CreateAgentParams, options?: RequestOptionsExtras): Promise<Agent> {
     validateCreateAgentParams(params);
+    // Sanitize into the canonical wire payload (trimmed strings, no control
+    // characters, no unknown keys) before it leaves the process (issue #602).
+    const payload = sanitizeCreateAgentParams(params);
     // Second pass against the canonical Zod wire contract (issue #527); the
     // guards above produce the field-addressed user-facing messages.
-    assertValidCreateAgentSchema(params);
-    const res = await this.client.post<Agent>('/agents', params, options);
+    assertValidCreateAgentSchema(payload);
+    const res = await this.client.post<Agent>('/agents', payload, options);
     return res.data;
   }
 
@@ -132,7 +142,29 @@ export class AgentResource extends Resource {
    * ```
    */
   async get(agentId: string, options?: RequestOptionsExtras): Promise<Agent> {
-    return this.getData<Agent>(`/agents/${encodeURIComponent(agentId)}`, undefined, options);
+    assertValidAgentId(agentId);
+    const id = sanitizeAgentId(agentId);
+    return this.getData<Agent>(`/agents/${encodeURIComponent(id)}`, undefined, options);
+  }
+
+  /**
+   * Retrieve an agent using the explicit resource-method name.
+   *
+   * The id is validated and sanitized (trimmed; control characters and
+   * dot-segments rejected) before it is placed in the request path, so a
+   * malformed id throws an {@link AstroidValidationError} without a request.
+   *
+   * @param agentId The unique agent ID.
+   * @param options Optional per-request HTTP options.
+   * @returns The agent entity.
+   *
+   * @example
+   * ```ts
+   * const agent = await astroid.agents.getAgent('agt_12345');
+   * ```
+   */
+  async getAgent(agentId: string, options?: RequestOptionsExtras): Promise<Agent> {
+    return this.get(agentId, options);
   }
 
   /**
@@ -151,8 +183,12 @@ export class AgentResource extends Resource {
     params: AgentListOptions = {},
     options?: RequestOptionsExtras,
   ): Promise<Paginated<Agent>> {
-    assertValidAgentQueryParams(params);
-    return this.listData<Agent>('/agents', serializeAgentQuery(params), options);
+    if ('limit' in params && params.limit !== undefined) {
+      assertValidAgentQueryParams({ limit: params.limit });
+    }
+    const query = sanitizeListAgentsParams(params);
+    assertValidAgentQueryParams(query);
+    return this.listData<Agent>('/agents', serializeAgentQuery(query), options);
   }
 
   /**
@@ -425,9 +461,10 @@ export class AgentResource extends Resource {
     params?: ListAgentEventsParams,
     options?: RequestOptionsExtras,
   ): Promise<PaginatedResponse<AgentLifecycleEvent>> {
+    const validatedParams = params === undefined ? undefined : parseListAgentEventsParams(params);
     const res = await this.client.get<PaginatedResponse<AgentLifecycleEvent>>(
       `/v1/agents/${encodeURIComponent(agentId)}/events`,
-      { query: toAgentEventQuery(params), ...options },
+      { query: toAgentEventQuery(validatedParams), ...options },
     );
     return res.data;
   }
@@ -444,9 +481,10 @@ export class AgentResource extends Resource {
     options: AgentEventSubscriptionOptions = {},
     requestOptions?: RequestOptionsExtras,
   ): Promise<AgentEventSubscription> {
+    const validatedOptions = parseAgentEventSubscriptionOptions(options);
     const res = await this.client.post<AgentEventSubscription>(
       `/v1/agents/${encodeURIComponent(agentId)}/events/subscriptions`,
-      options,
+      validatedOptions,
       requestOptions,
     );
     return res.data;
@@ -524,3 +562,93 @@ function toAgentEventQuery(
 
 /** Alias of {@link AgentResource} matching the `*sResource` client naming. */
 export const AgentsResource = AgentResource;
+
+/* -------------------------------------------------------------------------- */
+/* Standalone resource functions (issue #602)                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Create an agent with a bare HTTP client, without constructing a full SDK
+ * instance — handy in serverless handlers and agent runtimes that already hold
+ * an `HttpClient`.
+ *
+ * Input is validated, sanitized and checked against the wire contract before
+ * the request is sent; see {@link AgentResource.create}.
+ *
+ * @param client  The HTTP client to send the request with.
+ * @param params  Agent creation parameters.
+ * @param options Optional per-request HTTP options (timeout, signal, headers).
+ * @returns The created agent entity.
+ * @throws {AstroidValidationError} When `params` is malformed (no request is sent).
+ *
+ * @example
+ * ```ts
+ * import { HttpClient } from '@astroid/core';
+ * import { createAgent } from '@astroid/agent';
+ *
+ * const http = new HttpClient({ apiKey: process.env.ASTROID_API_KEY! });
+ * const agent = await createAgent(http, {
+ *   name: 'Treasury bot',
+ *   capabilities: ['transfer'],
+ *   initialBudget: { currency: 'USDC', amount: '500' },
+ * });
+ * ```
+ */
+export function createAgent(
+  client: HttpClient,
+  params: CreateAgentParams,
+  options?: RequestOptionsExtras,
+): Promise<Agent> {
+  return new AgentResource(client).create(params, options);
+}
+
+/**
+ * Retrieve one agent by id with a bare HTTP client.
+ *
+ * The id is validated and sanitized before it is placed in the request path;
+ * see {@link AgentResource.get}.
+ *
+ * @param client  The HTTP client to send the request with.
+ * @param agentId The unique agent ID.
+ * @param options Optional per-request HTTP options.
+ * @returns The agent entity.
+ * @throws {AstroidValidationError} When `agentId` is malformed (no request is sent).
+ *
+ * @example
+ * ```ts
+ * const agent = await getAgent(http, 'agt_12345');
+ * console.log(agent.status);
+ * ```
+ */
+export function getAgent(
+  client: HttpClient,
+  agentId: string,
+  options?: RequestOptionsExtras,
+): Promise<Agent> {
+  return new AgentResource(client).get(agentId, options);
+}
+
+/**
+ * List agents with a bare HTTP client.
+ *
+ * Free-text filters are trimmed and blank ones dropped, then the filters are
+ * validated before the request is sent; see {@link AgentResource.list}.
+ *
+ * @param client  The HTTP client to send the request with.
+ * @param params  Optional filters and pagination parameters.
+ * @param options Optional per-request HTTP options.
+ * @returns A page of agents plus pagination metadata.
+ * @throws {AstroidValidationError} When a filter is malformed (no request is sent).
+ *
+ * @example
+ * ```ts
+ * const { data, meta } = await listAgents(http, { status: 'ACTIVE', limit: 20 });
+ * ```
+ */
+export function listAgents(
+  client: HttpClient,
+  params: AgentListParams = {},
+  options?: RequestOptionsExtras,
+): Promise<Paginated<Agent>> {
+  return new AgentResource(client).list(params, options);
+}

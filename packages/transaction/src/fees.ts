@@ -64,27 +64,6 @@ interface BackendFeeEstimate {
 }
 
 /**
- * Query the Astroid API for a transaction fee recommendation.
- *
- * Supply either a transaction/XDR envelope or an `operationCount`. The result
- * includes a base fee, a surge multiplier, and the recommended total max-fee
- * bid, all fee amounts expressed in stroops.
- *
- * @param options Transaction details and the Astroid HTTP client.
- * @returns A normalized fee recommendation from `/transactions/estimate-fee`.
- * @throws {ValidationError} If the input or backend fee estimate is incomplete.
- *
- * @example
- * ```ts
- * const estimate = await estimateTransactionFee({
- *   transaction: unsignedTransaction,
- *   network: 'testnet',
- *   client: astroid.http,
- * });
- * unsignedTransaction.fee = String(estimate.recommendedMaxFeeBid);
- * ```
- */
-/**
  * Compare a recommended fee against a caller-supplied policy limit.
  *
  * @param recommendedFee Recommended total fee bid in stroops.
@@ -127,6 +106,27 @@ export function checkFeePolicyLimit(
   };
 }
 
+/**
+ * Query the Astroid API for a transaction fee recommendation.
+ *
+ * Supply either a transaction/XDR envelope or an `operationCount`. The result
+ * includes a base fee, a surge multiplier, and the recommended total max-fee
+ * bid, all fee amounts expressed in stroops.
+ *
+ * @param options Transaction details and the Astroid HTTP client.
+ * @returns A normalized fee recommendation from `/transactions/estimate-fee`.
+ * @throws {ValidationError} If the input or backend fee estimate is incomplete.
+ *
+ * @example
+ * ```ts
+ * const estimate = await estimateTransactionFee({
+ *   transaction: unsignedTransaction,
+ *   network: 'testnet',
+ *   client: astroid.http,
+ * });
+ * unsignedTransaction.fee = String(estimate.recommendedMaxFeeBid);
+ * ```
+ */
 export async function estimateTransactionFee(
   options: EstimateTransactionFeeOptions,
 ): Promise<TransactionFeeRecommendation> {

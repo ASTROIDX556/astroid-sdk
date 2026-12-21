@@ -53,6 +53,23 @@ export interface AuthConfig {
  * };
  * ```
  */
+/** Arguments supplied to a custom retry backoff strategy. */
+export interface BackoffStrategyContext {
+  /** 1-based retry attempt number. */
+  attempt: number;
+  /** Base delay before jitter or custom adaptation, in milliseconds. */
+  baseDelayMs: number;
+  /** Maximum delay allowed for this retry, in milliseconds. */
+  maxDelayMs: number;
+  /** HTTP status, if the failure was an HTTP response. */
+  status?: number;
+  /** Error that triggered the retry, if available. */
+  error?: unknown;
+}
+
+/** Custom retry delay strategy. Return a non-negative delay in milliseconds. */
+export type BackoffStrategy = (context: BackoffStrategyContext) => number;
+
 export interface RetryOptions {
   /** Maximum number of retries after the first attempt. Default 3. */
   maxRetries?: number;
@@ -60,6 +77,8 @@ export interface RetryOptions {
   baseDelayMs?: number;
   /** Alias for baseDelayMs. */
   baseDelay?: number;
+  /** Alias for baseDelayMs. */
+  initialDelayMs?: number;
   /** Upper bound for a single backoff delay in ms. Default 8000. */
   maxDelayMs?: number;
   /** Alias for maxDelayMs. */
@@ -90,6 +109,8 @@ export interface RetryOptions {
    * `shouldRetryStatus` on the retry middleware takes precedence over this.
    */
   retryableStatusCodes?: number[];
+  /** Optional custom strategy. It receives attempt/status/error context and returns milliseconds. */
+  backoffStrategy?: BackoffStrategy;
 }
 
 /**
@@ -281,7 +302,11 @@ export function resolveConfig(config: AstroidClientConfig): ResolvedConfig {
     retry = {
       ...DEFAULT_RETRY,
       ...retryObj,
-      baseDelayMs: retryObj.baseDelayMs ?? retryObj.baseDelay ?? DEFAULT_RETRY.baseDelayMs,
+      baseDelayMs:
+        retryObj.baseDelayMs ??
+        retryObj.initialDelayMs ??
+        retryObj.baseDelay ??
+        DEFAULT_RETRY.baseDelayMs,
       maxDelayMs: retryObj.maxDelayMs ?? retryObj.maxDelay ?? DEFAULT_RETRY.maxDelayMs,
     };
   }

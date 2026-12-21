@@ -68,6 +68,16 @@ export interface ParsedError {
   parsed: boolean;
 }
 
+/**
+ * Standard backend error payload accepted by the client error parser.
+ *
+ * @public
+ */
+export interface ApiErrorEnvelope {
+  error: ApiError;
+  requestId?: string;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Known Stellar Horizon result codes                                           */
 /* -------------------------------------------------------------------------- */
@@ -451,7 +461,7 @@ export function parseErrorBody(status: number, body: unknown, requestId?: string
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
 
-function extractApiError(body: unknown): ApiError | undefined {
+function extractApiError(body: unknown): ApiErrorEnvelope['error'] | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
   const obj = body as Record<string, unknown>;
   const errorField = obj.error;

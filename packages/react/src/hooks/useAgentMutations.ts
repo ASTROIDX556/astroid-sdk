@@ -1,6 +1,11 @@
 import type { UseMutationResult } from '@tanstack/react-query';
 import type { Agent, CreateAgentParams } from '@astroid/types';
-import { useCreateAgent, useUpdateAgent, useDeleteAgent, type UpdateAgentVariables } from './useAgents.js';
+import {
+  useCreateAgent,
+  useUpdateAgent,
+  useDeleteAgent,
+  type UpdateAgentVariables,
+} from './useAgents.js';
 
 /** The mutations {@link useAgentMutations} returns, one per supported operation. */
 export interface UseAgentMutationsResult {
@@ -37,4 +42,38 @@ export function useAgentMutations(): UseAgentMutationsResult {
     update: useUpdateAgent(),
     delete: useDeleteAgent(),
   };
+}
+
+/**
+ * Mutation hook to create an autonomous agent.
+ *
+ * Named alias of {@link useCreateAgent} for callers that follow the
+ * `use<Action>Mutation` convention. It keeps the same optimistic list prepend,
+ * failure rollback and agent-cache invalidation.
+ *
+ * @example
+ * ```tsx
+ * const createAgent = useCreateAgentMutation();
+ * createAgent.mutate({ name: 'Trader', capabilities: ['trade'] });
+ * ```
+ */
+export function useCreateAgentMutation(): UseMutationResult<Agent, Error, CreateAgentParams> {
+  return useCreateAgent();
+}
+
+/**
+ * Mutation hook to update an existing autonomous agent.
+ *
+ * Named alias of {@link useUpdateAgent} for callers that follow the
+ * `use<Action>Mutation` convention. It keeps the same optimistic detail/list
+ * patch, failure rollback and agent-cache invalidation.
+ *
+ * @example
+ * ```tsx
+ * const updateAgent = useUpdateAgentMutation();
+ * updateAgent.mutate({ id: 'agent_1', params: { name: 'Renamed' } });
+ * ```
+ */
+export function useUpdateAgentMutation(): UseMutationResult<Agent, Error, UpdateAgentVariables> {
+  return useUpdateAgent();
 }

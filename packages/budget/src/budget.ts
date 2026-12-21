@@ -18,6 +18,7 @@
  * @module
  */
 
+import { BudgetThresholdSchema } from '@astroid/types';
 import type {
   Budget,
   BudgetAlert,
@@ -44,6 +45,7 @@ import type {
 } from '@astroid/types';
 import { requestBudgetAdjustment } from './adjustments.js';
 import { ValidationError } from '@astroid/errors';
+import { parseCreateBudgetDto, parseUpdateBudgetDto } from './schemas.js';
 import {
   createBudgetAlert,
   listBudgetAlerts,
@@ -334,7 +336,7 @@ export class BudgetClient {
    * ```
    */
   async create(input: CreateBudgetInput): Promise<Budget> {
-    return this.http.post<Budget>(BASE_PATH, input);
+    return this.http.post<Budget>(BASE_PATH, parseCreateBudgetDto(input));
   }
 
   /**
@@ -473,7 +475,10 @@ export class BudgetClient {
    * ```
    */
   async update(budgetId: string, input: UpdateBudgetInput): Promise<Budget> {
-    return this.http.patch<Budget>(`${BASE_PATH}/${encodeURIComponent(budgetId)}`, input);
+    return this.http.patch<Budget>(
+      `${BASE_PATH}/${encodeURIComponent(budgetId)}`,
+      parseUpdateBudgetDto(input),
+    );
   }
 
   /**
@@ -794,15 +799,24 @@ export class BudgetClient {
         code: 'INVALID_THRESHOLD',
       });
     }
+    const thresholds: number[] = [];
     for (const t of input.thresholds) {
-      if (typeof t !== 'number' || t < 0 || t > 100) {
-        throw new ValidationError('Threshold percentages must be between 0 and 100.', {
-          code: 'INVALID_THRESHOLD',
-          details: { threshold: t },
-        });
+      const parsed = BudgetThresholdSchema.safeParse({ thresholdPercent: t });
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        throw new ValidationError(
+          `Invalid budget threshold payload: ${issue?.message ?? 'thresholdPercent is invalid'}.`,
+          {
+            code: 'INVALID_THRESHOLD',
+            details: { threshold: t, issues: parsed.error.issues },
+          },
+        );
       }
+      thresholds.push(parsed.data.thresholdPercent);
     }
-    return this.http.post<BudgetAlert[]>(`${BASE_PATH}/${encodeURIComponent(budgetId)}/thresholds`, input);
+    return this.http.post<BudgetAlert[]>(`${BASE_PATH}/${encodeURIComponent(budgetId)}/thresholds`, {
+      thresholds,
+    });
   }
 
   /**

@@ -79,7 +79,7 @@ function generateCorrelationId(): string {
     } else if (i === 14) {
       uuid += '4';
     } else if (i === 19) {
-      uuid += hex[(Math.random() * 4) | 0];
+      uuid += '89ab'[Math.floor(Math.random() * 4)];
     } else {
       uuid += hex[(Math.random() * 16) | 0];
     }
