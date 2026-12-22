@@ -289,7 +289,7 @@ export function parseTransactionSimulationResponse(
   response: unknown,
 ): TransactionSimulationResponse {
   const result = TransactionSimulationResponseSchema.safeParse(response);
-  if (result.success) return result.data;
+  if (result.success) return result.data as TransactionSimulationResponse;
 
   const issues = result.error.issues.map((issue) => ({
     field: issue.path.length > 0 ? issue.path.map(String).join('.') : '(root)',

@@ -30,7 +30,10 @@ import type {
   UpdateAgentDto,
 } from './agent.js';
 import { POLICY_REASON_CODE_VALUES } from './policy.js';
-import type { TransactionSimulationRequest } from './transaction-simulation.js';
+import type {
+  TransactionSimulationRequest,
+  TransactionSimulationResponse,
+} from './transaction-simulation.js';
 
 /* -------------------------------------------------------------------------- */
 /* Enum schemas                                                                */
@@ -1328,44 +1331,50 @@ const SimulationFeeValueSchema = z.union([
  */
 export const TransactionSimulationResponseSchema = z
   .object({
-    /** Whether the transaction simulation succeeded. */
-    success: z.boolean(),
-    /** Ledger-side execution status, when provided. */
+    ok: z.boolean().optional(),
+    success: z.boolean().optional(),
     status: TransactionSimulationStatusSchema.optional(),
-    /** Estimated or charged fee in stroops (optional for partial responses). */
     feeCharged: SimulationFeeValueSchema.optional(),
-    /** Recommended fee estimate in stroops, when provided. */
     estimatedFee: SimulationFeeValueSchema.optional(),
-    /** Base fee in stroops, when provided. */
+    fee: SimulationFeeValueSchema.optional(),
+    minResourceFee: SimulationFeeValueSchema.optional(),
     baseFee: z.number().finite().nonnegative().optional(),
-    /** Base64-encoded Stellar TransactionResult XDR, when returned. */
     resultXdr: z.string().trim().min(1).optional(),
-    /** Structured failure diagnostics, when present. */
-    diagnostics: TransactionSimulationDiagnosticsSchema.optional(),
-    /** Estimated on-chain resource usage, when present. */
-    resourceUsage: TransactionResourceEstimateSchema.optional(),
-    /** Fee-bump recommendation, when present. */
+    diagnostics: z.unknown().optional(),
+    resourceUsage: z.unknown().optional(),
+    resources: z.unknown().optional(),
     feeBumpSuggestion: TransactionFeeBumpSuggestionSchema.optional(),
-    /** Policy compliance evaluation summary, when present. */
+    feeBump: z.unknown().optional(),
+    extras: z.unknown().optional(),
+    minimumFee: SimulationFeeValueSchema.optional(),
+    currentFee: SimulationFeeValueSchema.optional(),
     policyCompliance: TransactionSimulationPolicyComplianceSchema.optional(),
-    /** Structured policy violations, when present. */
-    violations: z.array(TransactionSimulationPolicyViolationSchema).optional(),
-    /** Human-readable failure reasons, when present. */
+    policyEvaluation: z.unknown().optional(),
+    violations: z.union([
+      z.array(TransactionSimulationPolicyViolationSchema),
+      z.unknown(),
+    ]).optional(),
     failureReasons: z.array(z.string()).optional(),
-    /** Machine-readable failure code when `success` is `false`. */
+    error: z.unknown().optional(),
+    code: z.string().optional(),
     errorCode: z.string().trim().min(1).optional(),
-    /** Human-readable failure message when `success` is `false`. */
     errorMessage: z.string().optional(),
-    /** Optional raw backend metadata payload. */
+    message: z.string().optional(),
     data: z.record(z.string(), z.unknown()).optional(),
   })
-  .strict();
-
-/**
- * Validated transaction simulation response payload inferred from
- * {@link TransactionSimulationResponseSchema}.
- */
-export type TransactionSimulationResponse = z.infer<typeof TransactionSimulationResponseSchema>;
+  .strict()
+  .refine(
+    (response) =>
+      response.ok !== undefined ||
+      response.success !== undefined ||
+      response.status !== undefined ||
+      response.message !== undefined ||
+      response.error !== undefined ||
+      response.diagnostics !== undefined ||
+      response.policyEvaluation !== undefined ||
+      response.policyCompliance !== undefined,
+    { message: 'Expected a transaction simulation response payload' },
+  );
 
 /**
  * Validate a transaction simulation response without throwing.
@@ -1376,7 +1385,11 @@ export type TransactionSimulationResponse = z.infer<typeof TransactionSimulation
 export function validateTransactionSimulationResponse(
   value: unknown,
 ): ValidationResult<TransactionSimulationResponse> {
-  return validate(TransactionSimulationResponseSchema, value);
+  const result = validate(TransactionSimulationResponseSchema, value);
+  if (result.success) {
+    return { success: true, data: result.data as TransactionSimulationResponse };
+  }
+  return result;
 }
 
 /**
@@ -1387,5 +1400,5 @@ export function validateTransactionSimulationResponse(
  * @throws {z.ZodError} When the payload fails schema validation.
  */
 export function parseTransactionSimulationResponse(value: unknown): TransactionSimulationResponse {
-  return TransactionSimulationResponseSchema.parse(value);
+  return TransactionSimulationResponseSchema.parse(value) as TransactionSimulationResponse;
 }

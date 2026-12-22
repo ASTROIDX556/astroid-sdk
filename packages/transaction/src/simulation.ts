@@ -1,6 +1,5 @@
 import { Networks, TransactionBuilder } from '@stellar/stellar-base';
 import type { FeeBumpTransaction, Transaction } from '@stellar/stellar-base';
-import { z } from 'zod';
 import type {
   PolicyBudgetImpact,
   PolicyRiskAssessment,
@@ -14,10 +13,13 @@ import type {
   TransactionSimulationPolicyEvaluation,
   TransactionSimulationPolicyViolation,
   TransactionSimulationRemoteResult,
+  TransactionSimulationResponse,
   TransactionSimulationRequest,
   TransactionSimulationStatus,
 } from '@astroid/types';
+import { TransactionSimulationResponseSchema } from '@astroid/types';
 
+export { TransactionSimulationResponseSchema };
 export type { TransactionSimulationRequest };
 
 import { encodeTransaction } from './builder.js';
@@ -25,6 +27,7 @@ import type { DecodedTxPayload } from './decoder.js';
 import { decodeTransactionXDR } from './decoder.js';
 import {
   TransactionSimulationError,
+  formatSimulationError,
   mapSimulationFailure,
   normalizeTransactionError,
   parseSimulationError,
@@ -48,59 +51,7 @@ export interface SimulationOptions {
   };
 }
 
-/**
- * Validate an untrusted simulation API envelope against the shared Zod contract.
- *
- * @param response Raw response payload from `/transactions/simulate`.
- * @returns A typed, parsed simulation response envelope.
- * @throws {TransactionSimulationError} When the payload is not a simulation response object.
- *
- * @example
- * ```ts
- * const payload = validateSimulationResponse({ status: 'success', estimatedFee: 150 });
- * ```
- */
-/** Zod schema for a raw transaction simulation API response. */
-export const TransactionSimulationResponseSchema = z
-  .object({
-    success: z.boolean().optional(),
-    status: z.union([
-      z.literal('success'),
-      z.literal('failed'),
-      z.literal('fee_bump_required'),
-      z.literal('policy_violation'),
-      z.string(),
-    ]).optional(),
-    estimatedFee: z.union([z.number(), z.string()]).optional(),
-    fee: z.union([z.number(), z.string()]).optional(),
-    minResourceFee: z.union([z.number(), z.string()]).optional(),
-    resourceUsage: z.record(z.string(), z.unknown()).optional(),
-    diagnostics: z.record(z.string(), z.unknown()).optional(),
-    policyEvaluation: z.record(z.string(), z.unknown()).optional(),
-    violations: z.array(z.unknown()).optional(),
-  })
-  .passthrough();
-
-/** DTO inferred from {@link TransactionSimulationResponseSchema}. */
-export type InferredTransactionSimulationResponse = z.infer<
-  typeof TransactionSimulationResponseSchema
->;
-
-/** Validate and narrow a raw transaction simulation response. */
-export function validateSimulationResponse(response: unknown): InferredTransactionSimulationResponse {
-  const parsed = TransactionSimulationResponseSchema.safeParse(response);
-  if (!parsed.success) {
-    throw new TransactionSimulationError('Simulation response payload is invalid', {
-      code: 'MALFORMED_RESPONSE',
-      status: 400,
-      details: { issues: parsed.error.issues },
-    });
-  }
-  return parsed.data;
-}
-
-/** Alias for {@link validateSimulationResponse}. */
-export const validateTransactionSimulationResponse = validateSimulationResponse;
+export type InferredTransactionSimulationResponse = TransactionSimulationResponse;
 
 export interface SimulationRequest {
   transactionXdr: string;
@@ -723,6 +674,34 @@ function parseSimulationResponse(
   return parsed;
 }
 
+/**
+ * Validate an untrusted simulation payload against the shared response schema.
+ *
+ * @param response The raw payload returned by `/transactions/simulate`.
+ * @returns The validated response, retaining any backend-specific fields.
+ * @throws {TransactionSimulationError} When the payload is malformed.
+ */
+export function validateSimulationResponse(response: unknown): TransactionSimulationResponse {
+  if (!isRecord(response)) {
+    throw new TransactionSimulationError(
+      'Simulation endpoint returned a non-object response body.',
+      { code: 'MALFORMED_RESPONSE', status: 502 },
+    );
+  }
+  const parsed = TransactionSimulationResponseSchema.safeParse(response);
+  if (!parsed.success) {
+    throw new TransactionSimulationError('Simulation endpoint returned a malformed response.', {
+      code: 'MALFORMED_RESPONSE',
+      status: 502,
+      details: { issues: parsed.error.issues },
+    });
+  }
+  return parsed.data as TransactionSimulationResponse;
+}
+
+/** Alias for {@link validateSimulationResponse}. */
+export const validateTransactionSimulationResponse = validateSimulationResponse;
+
 /** Coerce a raw status value onto the {@link TransactionSimulationStatus} union. */
 function parseSimulationStatus(value: unknown): TransactionSimulationStatus | undefined {
   if (typeof value !== 'string') return undefined;
@@ -1084,7 +1063,8 @@ export async function simulateTransaction(
   if (options.client && !options.skipRemote) {
     try {
       const response = await options.client.post<unknown>('/transactions/simulate', request);
-      const raw = isRecord(response.data);
+      const validatedResponse = validateSimulationResponse(response.data);
+      const raw = isRecord(validatedResponse);
       if (!raw) {
         // A non-object payload from the API is a malformed response, not a
         // viable simulation: surface it instead of crashing or fabricating.
@@ -1135,10 +1115,15 @@ export async function simulateTransaction(
           remote.errorMessage = firstString(
             policyEvaluation.explanation,
             policyEvaluation.violations[0]?.message,
-            remote.failureReasons?.[0],
-            firstString(raw.message, firstRecordString(raw.error, 'message')),
+            formatSimulationError(raw),
           ) ?? 'Transaction rejected by the Astroid policy engine.';
         } else if (parsed.status === 'failed') {
+          remote.errorCode = 'SIMULATION_FAILED';
+          remote.errorMessage =
+            (parsed.diagnostics?.detail ?? formatSimulationError(raw)) ||
+            (parsed.diagnostics?.stellarCode !== undefined
+              ? `Transaction failed with result code "${parsed.diagnostics.stellarCode}".`
+              : 'Remote simulation reported a failed outcome.');
           const errorCode =
             parseSimulationErrorCode(
               raw.code ?? raw.errorCode ?? firstRecordString(raw.error, 'code'),
@@ -1200,7 +1185,7 @@ export async function simulateTransaction(
       remote = {
         performed: true,
         success: false,
-        errorCode: isPolicyViolation ? 'POLICY_VIOLATION' : 'SIMULATION_FAILED',
+        errorCode: isPolicyViolation ? 'POLICY_VIOLATION' : (code ?? 'SIMULATION_FAILED'),
         errorMessage: message,
       };
       if (isPolicyViolation && details) {

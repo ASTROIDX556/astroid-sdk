@@ -74,6 +74,12 @@ async function finishAgentMutation<TData, TVariables>(
  *
  * On settle (success _or_ error) the agents domain is invalidated so the cache
  * converges to the authoritative server state.
+ *
+ * @example
+ * ```tsx
+ * const createAgent = useCreateAgent();
+ * createAgent.mutate({ name: 'Treasury', capabilities: ['transfer'], initialBudget: { currency: 'USDC', amount: '100' } });
+ * ```
  */
 export function useCreateAgent(
   options?: AgentMutationOptions<Agent, CreateAgentParams>,

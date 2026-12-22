@@ -10,6 +10,7 @@ import {
   InsufficientBalanceError,
   SimulationPolicyViolationError,
   TransactionSimulationError,
+  formatSimulationError,
   mapSimulationError,
   mapSimulationFailure,
 } from '../errors.js';
@@ -18,7 +19,7 @@ import {
   TransactionSimulationRequestSchema,
   validateTransactionSimulationRequest,
 } from '@astroid/types';
-import { simulateTransaction } from '../simulation.js';
+import { simulateTransaction, validateSimulationResponse } from '../simulation.js';
 
 function buildSampleXdr(): string {
   const keypair = Keypair.random();
@@ -77,6 +78,23 @@ describe('simulation failure mapping', () => {
 });
 
 describe('simulateTransaction wrapper', () => {
+  it('validates simulation response payloads against the shared response schema', () => {
+    expect(validateSimulationResponse({ status: 'failed', diagnostics: { detail: 'tx_failed' } }))
+      .toMatchObject({ status: 'failed' });
+    expect(() => validateSimulationResponse({ status: 'unknown' })).toThrowError(
+      /malformed response/i,
+    );
+  });
+
+  it('formats Stellar diagnostics and policy violation messages', () => {
+    expect(
+      formatSimulationError({
+        diagnostics: { stellarCode: 'tx_failed', operationCode: 'op_underfunded' },
+        violations: [{ message: 'Daily transfer limit exceeded' }],
+      }),
+    ).toBe('tx_failed; op_underfunded; Daily transfer limit exceeded');
+  });
+
   it('sends the transaction XDR string to /transactions/simulate and returns the result', async () => {
     const transactionXdr = buildSampleXdr();
     const simResult = {

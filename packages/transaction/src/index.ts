@@ -57,6 +57,7 @@ export {
   SimulationPolicyViolationError,
   SimulationInsufficientBalanceError,
   InsufficientBalanceError,
+  formatSimulationError,
   mapSimulationFailure,
   mapSimulationError,
   normalizeTransactionError,

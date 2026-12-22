@@ -164,6 +164,67 @@ export class TransactionSubmissionError extends AstroidTransactionError {
   }
 }
 
+/**
+ * Format a simulation failure payload into a readable, deduplicated message.
+ *
+ * The formatter checks common Astroid and Horizon response locations for
+ * transaction result codes, operation diagnostics, and policy violation text.
+ *
+ * @param error The caught error or untrusted simulation response payload.
+ * @returns A human-readable summary, or an empty string when no useful detail exists.
+ *
+ * @example
+ * ```ts
+ * formatSimulationError({
+ *   diagnostics: { stellarCode: 'tx_failed', operationCode: 'op_underfunded' },
+ * }); // 'tx_failed; op_underfunded'
+ * ```
+ */
+export function formatSimulationError(error: unknown): string {
+  const record = toRecord(error);
+  if (!record) return typeof error === 'string' ? error.trim() : '';
+
+  const parts: string[] = [];
+  const add = (value: unknown): void => {
+    if (typeof value === 'string' && value.trim() !== '' && !parts.includes(value.trim())) {
+      parts.push(value.trim());
+    }
+  };
+  const nestedError = toRecord(record.error);
+  const diagnostics = toRecord(record.diagnostics) ?? nestedError ?? toRecord(record.error) ?? record;
+  const extras = toRecord(record.extras);
+  const resultCodes = toRecord(extras?.result_codes);
+
+  add(record.message);
+  add(typeof record.error === 'string' ? record.error : nestedError?.message);
+  add(diagnostics?.detail);
+  add(diagnostics?.stellarCode ?? diagnostics?.transaction ?? resultCodes?.transaction);
+  add(diagnostics?.operationCode);
+  if (Array.isArray(diagnostics?.operationResultCodes)) {
+    diagnostics.operationResultCodes.forEach(add);
+  }
+  if (Array.isArray(resultCodes?.operations)) resultCodes.operations.forEach(add);
+
+  const policyEvaluation = toRecord(record.policyEvaluation) ?? toRecord(nestedError?.policyEvaluation);
+  const policyViolations = policyEvaluation?.violations;
+  let violations: unknown[] = [];
+  if (Array.isArray(record.violations)) violations = record.violations;
+  else if (Array.isArray(policyViolations)) violations = policyViolations;
+  else if (Array.isArray(nestedError?.violations)) violations = nestedError.violations;
+  for (const violation of violations) {
+    const violationRecord = toRecord(violation);
+    add(violationRecord?.message ?? violationRecord?.reason ?? violationRecord?.detail);
+  }
+
+  return parts.join('; ');
+}
+
+function toRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
 interface TransactionXdrOption {
   transactionXdr?: string;
 }
