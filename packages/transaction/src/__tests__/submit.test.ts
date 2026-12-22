@@ -704,4 +704,45 @@ describe('transaction submission retry policy', () => {
     ).toBe(false);
     expect(isTransientSubmissionError(new Error('bad request'), 400)).toBe(false);
   });
+
+  it('disables retries when retry is explicitly set to false', async () => {
+    const fetchMock = vi.fn<FetchArgs>(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+      retry: false,
+    });
+
+    expect(result.successful).toBe(false);
+    expect(result.error).toBeInstanceOf(NetworkError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses default retry policy when retry is set to true', async () => {
+    let calls = 0;
+    const fetchMock = vi.fn<FetchArgs>(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return jsonResponse({ title: 'Service Unavailable' }, 503);
+      }
+      return jsonResponse({
+        hash: 'retry-true-ok',
+        ledger: 1234,
+        result_codes: { transaction: 'tx_success', operations: ['op_success'] },
+      });
+    });
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+      retry: true,
+    });
+
+    expect(result.successful).toBe(true);
+    expect(result.hash).toBe('retry-true-ok');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
