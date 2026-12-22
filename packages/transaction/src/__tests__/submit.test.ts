@@ -5,7 +5,10 @@ import { HttpClient } from '@astroid/core';
 import {
   InsufficientBalanceError,
   NetworkError,
+  PolicyViolationError,
+  RateLimitError,
   SequenceConflictError,
+  StellarAuthError,
   TransactionExpiredError,
   ValidationError,
 } from '@astroid/errors';
@@ -13,7 +16,9 @@ import type { Transaction } from '@astroid/types';
 
 import { buildPaymentTransaction } from '../builder.js';
 import {
+  isTransientSubmissionError,
   parseTransactionEnvelope,
+  submitSignedTransaction,
   submitTransaction,
   submitTransactionToApi,
 } from '../submit.js';
@@ -212,6 +217,44 @@ describe('submitTransaction', () => {
     expect(result.error).toBeInstanceOf(TransactionExpiredError);
   });
 
+  it('maps an authorization failure onto StellarAuthError', async () => {
+    const fetchMock = vi.fn<FetchArgs>(async () =>
+      jsonResponse(
+        {
+          detail: 'Transaction failed.',
+          extras: { result_codes: { transaction: 'tx_bad_auth' } },
+        },
+        400,
+      ),
+    );
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(result.successful).toBe(false);
+    expect(result.error).toBeInstanceOf(StellarAuthError);
+    expect(result.error?.code).toBe('tx_bad_auth');
+  });
+
+  it('maps a request timeout onto NetworkError', async () => {
+    const fetchMock = vi.fn<FetchArgs>(async () => {
+      throw Object.assign(new Error('The operation was aborted due to timeout'), {
+        name: 'TimeoutError',
+      });
+    });
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(result.successful).toBe(false);
+    expect(result.status).toBe('FAILED');
+    expect(result.error).toBeInstanceOf(NetworkError);
+  });
+
   it('reports a transport failure as a NetworkError', async () => {
     const fetchMock = vi.fn<FetchArgs>(async () => {
       throw new TypeError('Failed to fetch');
@@ -353,5 +396,312 @@ describe('transaction status verification', () => {
     expect(verification.successful).toBe(true);
     const [url] = fetchMock.mock.calls[0]!;
     expect(String(url)).toContain('/transactions/tx_1');
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Retry configuration & exponential backoff                                   */
+/* -------------------------------------------------------------------------- */
+
+describe('transaction submission retry policy', () => {
+  it('succeeds immediately without sleeping when the first attempt succeeds', async () => {
+    const delays: number[] = [];
+    const fetchMock = vi.fn<FetchArgs>(async () =>
+      jsonResponse({
+        hash: 'okhash',
+        ledger: 42,
+        result_codes: { transaction: 'tx_success', operations: ['op_success'] },
+      }),
+    );
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+      retry: {
+        maxAttempts: 3,
+        initialDelayMs: 100,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    });
+
+    expect(result.successful).toBe(true);
+    expect(result.hash).toBe('okhash');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(delays).toEqual([]);
+  });
+
+  it('retries transient network errors with exponential backoff and succeeds on attempt 3', async () => {
+    const delays: number[] = [];
+    let calls = 0;
+    const fetchMock = vi.fn<FetchArgs>(async () => {
+      calls += 1;
+      if (calls <= 2) {
+        throw new TypeError('Failed to fetch');
+      }
+      return jsonResponse({
+        hash: 'recovered-hash',
+        ledger: 9001,
+        result_codes: { transaction: 'tx_success', operations: ['op_success'] },
+      });
+    });
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+      retry: {
+        maxAttempts: 4,
+        initialDelayMs: 100,
+        backoffFactor: 2,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    });
+
+    expect(result.successful).toBe(true);
+    expect(result.hash).toBe('recovered-hash');
+    expect(result.ledger).toBe(9001);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(delays).toEqual([100, 200]);
+  });
+
+  it('retries transient 5xx and 429 RPC responses and respects maxDelayMs cap', async () => {
+    const delays: number[] = [];
+    let calls = 0;
+    const fetchMock = vi.fn<FetchArgs>(async () => {
+      calls += 1;
+      if (calls === 1) return jsonResponse({ title: 'Service Unavailable' }, 503);
+      if (calls === 2) return jsonResponse({ title: 'Bad Gateway' }, 502);
+      if (calls === 3) return jsonResponse({ title: 'Too Many Requests' }, 429);
+      return jsonResponse({
+        hash: 'rpc-ok',
+        ledger: 777,
+        result_codes: { transaction: 'tx_success' },
+      });
+    });
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+      retry: {
+        maxAttempts: 4,
+        initialDelayMs: 100,
+        maxDelayMs: 250,
+        backoffFactor: 2,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    });
+
+    expect(result.successful).toBe(true);
+    expect(result.hash).toBe('rpc-ok');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(delays).toEqual([100, 200, 250]);
+  });
+
+  it('stops after maxAttempts when transient failures persist', async () => {
+    const delays: number[] = [];
+    const fetchMock = vi.fn<FetchArgs>(async () => {
+      throw new TypeError('Network down');
+    });
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+      retry: {
+        maxAttempts: 3,
+        initialDelayMs: 50,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    });
+
+    expect(result.successful).toBe(false);
+    expect(result.error).toBeInstanceOf(NetworkError);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(delays).toEqual([50, 100]);
+  });
+
+  it('fails fast without retrying on permanent Stellar rejection errors', async () => {
+    const delays: number[] = [];
+    const fetchMock = vi.fn<FetchArgs>(async () =>
+      jsonResponse(
+        {
+          detail: 'Transaction failed.',
+          extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded'] } },
+        },
+        400,
+      ),
+    );
+
+    const result = await submitTransaction(buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      fetch: fetchMock as unknown as typeof fetch,
+      retry: {
+        maxAttempts: 4,
+        initialDelayMs: 100,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    });
+
+    expect(result.successful).toBe(false);
+    expect(result.error).toBeInstanceOf(InsufficientBalanceError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(delays).toEqual([]);
+  });
+
+  it('fails fast without retrying on malformed envelope validation errors', async () => {
+    const delays: number[] = [];
+    const fetchMock = vi.fn<FetchArgs>(async () => jsonResponse({}));
+
+    const result = await submitTransaction('invalid-xdr', {
+      fetch: fetchMock as unknown as typeof fetch,
+      retry: {
+        maxAttempts: 3,
+        initialDelayMs: 100,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    });
+
+    expect(result.successful).toBe(false);
+    expect(result.error).toBeInstanceOf(ValidationError);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(delays).toEqual([]);
+  });
+
+  it('retries transient API errors in submitTransactionToApi and succeeds after 2 failures', async () => {
+    const delays: number[] = [];
+    let calls = 0;
+    const fetchMock = vi.fn<FetchArgs>(async () => {
+      calls += 1;
+      if (calls <= 2) {
+        return jsonResponse(
+          { error: { code: 'SERVICE_UNAVAILABLE', message: 'Backend temporarily unavailable' } },
+          503,
+        );
+      }
+      return jsonResponse({ data: { ...RECORD, status: 'COMPLETED' } });
+    });
+
+    const result = await submitTransactionToApi(httpClient(fetchMock), buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      retry: {
+        maxAttempts: 3,
+        initialDelayMs: 75,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    });
+
+    expect(result.successful).toBe(true);
+    expect(result.status).toBe('SUCCESS');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(delays).toEqual([75, 150]);
+  });
+
+  it('fails fast without retrying on policy rejection in submitTransactionToApi', async () => {
+    const delays: number[] = [];
+    const fetchMock = vi.fn<FetchArgs>(async () =>
+      jsonResponse(
+        {
+          error: {
+            code: 'POLICY_VIOLATION',
+            message: 'Transaction exceeds daily agent spending policy',
+          },
+        },
+        422,
+      ),
+    );
+
+    const result = await submitTransactionToApi(httpClient(fetchMock), buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      retry: {
+        maxAttempts: 3,
+        initialDelayMs: 100,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    });
+
+    expect(result.successful).toBe(false);
+    expect(result.error).toBeInstanceOf(PolicyViolationError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(delays).toEqual([]);
+  });
+
+  it('retries transient errors in submitSignedTransaction and throws immediately on permanent errors', async () => {
+    const delays: number[] = [];
+    let calls = 0;
+    const fetchMock = vi.fn<FetchArgs>(async () => {
+      calls += 1;
+      if (calls <= 2) {
+        throw new TypeError('ECONNRESET');
+      }
+      return jsonResponse({ data: RECORD });
+    });
+
+    const record = await submitSignedTransaction(httpClient(fetchMock), buildSignedXdr(), {
+      networkPassphrase: Networks.TESTNET,
+      retry: {
+        maxAttempts: 3,
+        initialDelayMs: 50,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    });
+
+    expect(record.id).toBe('tx_1');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(delays).toEqual([50, 100]);
+
+    const permanentMock = vi.fn<FetchArgs>(async () =>
+      jsonResponse(
+        { error: { code: 'POLICY_VIOLATION', message: 'Blocked by policy' } },
+        422,
+      ),
+    );
+    const permanentDelays: number[] = [];
+    await expect(
+      submitSignedTransaction(httpClient(permanentMock), buildSignedXdr(), {
+        networkPassphrase: Networks.TESTNET,
+        retry: {
+          maxAttempts: 3,
+          initialDelayMs: 50,
+          sleep: async (ms) => {
+            permanentDelays.push(ms);
+          },
+        },
+      }),
+    ).rejects.toBeInstanceOf(PolicyViolationError);
+    expect(permanentMock).toHaveBeenCalledTimes(1);
+    expect(permanentDelays).toEqual([]);
+  });
+
+  it('classifies transient vs permanent errors via isTransientSubmissionError', () => {
+    expect(isTransientSubmissionError(new NetworkError('offline', { code: 'NETWORK_ERROR' }))).toBe(
+      true,
+    );
+    expect(
+      isTransientSubmissionError(new RateLimitError('rate limited', { code: 'RATE_LIMITED' })),
+    ).toBe(true);
+    expect(isTransientSubmissionError(new Error('gateway timeout'), 504)).toBe(true);
+    expect(
+      isTransientSubmissionError(new ValidationError('bad input', { code: 'VALIDATION_ERROR' })),
+    ).toBe(false);
+    expect(
+      isTransientSubmissionError(new PolicyViolationError('denied', { code: 'POLICY_VIOLATION' })),
+    ).toBe(false);
+    expect(isTransientSubmissionError(new Error('bad request'), 400)).toBe(false);
   });
 });

@@ -4,8 +4,14 @@ import {
   type QueryKey,
   type UseMutationResult,
 } from '@tanstack/react-query';
-import { queryKeys, useAstroidClient } from '../hooks.js';
+import { queryKeys } from '../query-keys.js';
+import { useAstroidClient } from '../hooks.js';
 import { agentBudgetKeys } from './useAgentBudget.js';
+import {
+  invalidateKeys,
+  resolveInvalidationKeys,
+  type MutationInvalidationOptions,
+} from './invalidation.js';
 import type { Budget, BudgetUtilization, UpdateBudgetInput } from '@astroid/types';
 
 /** Variables for the `useUpdateBudget` mutation. */
@@ -96,6 +102,9 @@ function updateBudgetUtilization(
  * optimistically. Failed requests restore their exact previous cache values;
  * settled requests invalidate all affected budget and agent-allocation data.
  *
+ * @param options Optional cache behavior. Set `optimisticUtilization` to
+ *   preview limit changes in a cached utilization snapshot before the server
+ *   responds; failures roll the snapshot back.
  * @returns A TanStack Query mutation with `mutate({ id, params })`, `isPending`,
  *   `error`, etc.
  *
@@ -105,7 +114,9 @@ function updateBudgetUtilization(
  * updateBudget.mutate({ id: 'bud_abc123', params: { limitAmount: '2500' } });
  * ```
  */
-export function useUpdateBudgetMutation(): UseMutationResult<Budget, Error, UpdateBudgetVariables> {
+export function useUpdateBudgetMutation(
+  options?: MutationInvalidationOptions<Budget, UpdateBudgetVariables>,
+): UseMutationResult<Budget, Error, UpdateBudgetVariables> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
 
@@ -155,22 +166,46 @@ export function useUpdateBudgetMutation(): UseMutationResult<Budget, Error, Upda
         if (value !== undefined) queryClient.setQueryData(key, value);
       }
     },
-    onSettled: async (_data, _error, { id }) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.budgets.detail(id) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.budgets.utilization(id) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.budgets.all }),
-        queryClient.invalidateQueries({ queryKey: agentBudgetKeys.root }),
-      ]);
+    onSettled: async (data, _error, variables) => {
+      if (options?.invalidateOnSuccess !== false) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.budgets.detail(variables.id) }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.budgets.utilization(variables.id) }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.budgets.all }),
+          queryClient.invalidateQueries({ queryKey: agentBudgetKeys.root }),
+        ]);
+      }
+      if (data !== undefined) {
+        await invalidateKeys(
+          queryClient,
+          resolveInvalidationKeys(options?.invalidateQueries, data, variables),
+        );
+      }
     },
   });
 }
 
 /**
+ * Options for {@link useUpdateBudget}.
+ *
+ * Accepts the shared invalidation options. `optimisticUtilization` is kept for
+ * callers that opt in explicitly: cached utilization snapshots are always
+ * updated optimistically and rolled back when the mutation fails.
+ */
+export interface UseUpdateBudgetOptions
+  extends MutationInvalidationOptions<Budget, UpdateBudgetVariables> {
+  /** Preview a changed `limitAmount` in cached utilization while pending. */
+  optimisticUtilization?: boolean;
+}
+
+/**
  * Backwards-compatible alias for {@link useUpdateBudgetMutation}.
  *
+ * @param options Optional invalidation options.
  * @returns The optimistic budget update mutation.
  */
-export function useUpdateBudget(): UseMutationResult<Budget, Error, UpdateBudgetVariables> {
-  return useUpdateBudgetMutation();
+export function useUpdateBudget(
+  options?: UseUpdateBudgetOptions,
+): UseMutationResult<Budget, Error, UpdateBudgetVariables> {
+  return useUpdateBudgetMutation(options);
 }

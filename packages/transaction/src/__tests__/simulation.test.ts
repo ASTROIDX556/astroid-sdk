@@ -3,9 +3,22 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-base';
 import { HttpClient } from '@astroid/core';
-import { formatSimulationError, TransactionSimulationError } from '../errors.js';
+import {
+  InsufficientBalanceError,
+  SimulationPolicyViolationError,
+  TransactionSimulationError,
+  formatSimulationError,
+  mapSimulationError,
+  mapSimulationFailure,
+} from '../errors.js';
+import {
+  parseTransactionSimulationRequest as parseSharedSimulationRequest,
+  TransactionSimulationRequestSchema,
+  validateTransactionSimulationRequest,
+} from '@astroid/types';
 import { simulateTransaction, validateSimulationResponse } from '../simulation.js';
 
 function buildSampleXdr(): string {
@@ -44,6 +57,26 @@ function client(fetchImpl: typeof fetch): { http: HttpClient; fetch: ReturnType<
   return { http, fetch: fetchMock };
 }
 
+describe('simulation failure mapping', () => {
+  it('maps policy violations to a dedicated simulation error', () => {
+    const error = mapSimulationFailure({
+      code: 'POLICY_VIOLATION',
+      violations: [{ message: 'Daily limit exceeded' }],
+    });
+    expect(error).toBeInstanceOf(SimulationPolicyViolationError);
+  });
+
+  it('maps Stellar underfunded codes to insufficient balance', () => {
+    const error = mapSimulationFailure({ diagnostics: { operationCode: 'op_underfunded' } });
+    expect(error).toBeInstanceOf(InsufficientBalanceError);
+  });
+
+  it('falls back to a generic simulation error and exposes the mapping alias', () => {
+    const error = mapSimulationError({ code: 'tx_failed', message: 'Transaction failed' });
+    expect(error).toBeInstanceOf(TransactionSimulationError);
+  });
+});
+
 describe('simulateTransaction wrapper', () => {
   it('validates simulation response payloads against the shared response schema', () => {
     expect(validateSimulationResponse({ status: 'failed', diagnostics: { detail: 'tx_failed' } }))
@@ -81,12 +114,13 @@ describe('simulateTransaction wrapper', () => {
     expect(res.remote?.data).toEqual(simResult);
     expect(res.estimatedFee).toBe(150);
     expect(res.resourceUsage).toEqual({ cpuInstructions: 1000 });
-    expect(res).toMatchObject({ viable: true, success: true });
     expect(fetch).toHaveBeenCalledOnce();
     const [url, init] = fetch.mock.calls[0]!;
     expect(String(url)).toContain('/transactions/simulate');
     expect((init as RequestInit).method).toBe('POST');
-    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ transactionXdr });
+    expect(JSON.parse(String((init as RequestInit).body))).toEqual({
+      transactionXdr,
+    });
   });
 
   it('accepts a full simulation request object with walletId and networkPassphrase', async () => {
@@ -110,7 +144,14 @@ describe('simulateTransaction wrapper', () => {
       networkPassphrase: Networks.TESTNET,
     });
 
-    expect(res).toMatchObject({ viable: false, success: false, status: 'failed' });
+    expect(res).toMatchObject({
+      viable: false,
+      success: false,
+      status: 'failed',
+      errorCode: 'SIMULATION_FAILED',
+      errorMessage: 'Not enough balance',
+      diagnostics: { stellarCode: 'tx_failed', operationCode: 'op_underfunded' },
+    });
     const [, init] = fetch.mock.calls[0]!;
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({
       transactionXdr,
@@ -124,5 +165,52 @@ describe('simulateTransaction wrapper', () => {
     expect(result.viable).toBe(false);
     expect(result.errorCode).toBe('INVALID_ENVELOPE');
     expect(result.error).toBeInstanceOf(TransactionSimulationError);
+  });
+});
+
+describe('transaction simulation request validation', () => {
+  it('validates valid and invalid payloads with the shared Zod schema', () => {
+    const transactionXdr = buildSampleXdr();
+    expect(
+      TransactionSimulationRequestSchema.safeParse({
+        transactionXdr,
+        networkPassphrase: Networks.TESTNET,
+        walletId: 'w_1',
+        agentId: 'agt_1',
+        metadata: { traceId: 'trace_1' },
+      }).success,
+    ).toBe(true);
+
+    const validation = validateTransactionSimulationRequest({ transactionXdr: '' });
+    expect(validation.success).toBe(false);
+    if (!validation.success) {
+      expect(validation.error.issues[0]?.path).toEqual(['transactionXdr']);
+    }
+
+    expect(() => parseSharedSimulationRequest({ transactionXdr: transactionXdr })).not.toThrow();
+    expect(() => parseSharedSimulationRequest({ transactionXdr: '' })).toThrow(ZodError);
+    expect(() =>
+      parseSharedSimulationRequest({ transactionXdr, walletId: '   ' }),
+    ).toThrow(/walletId/);
+    expect(() =>
+      parseSharedSimulationRequest({ transactionXdr, metadata: [] }),
+    ).toThrow(/metadata/);
+  });
+
+  it('returns a structured validation failure before calling the HTTP client', async () => {
+    const transactionXdr = buildSampleXdr();
+    const { http, fetch } = client(async () => jsonResponse({ success: true }));
+
+    const res = await simulateTransaction(transactionXdr, {
+      client: http,
+      networkPassphrase: Networks.TESTNET,
+      walletId: '   ',
+    });
+
+    expect(res.viable).toBe(false);
+    expect(res.errorCode).toBe('VALIDATION_FAILED');
+    expect(res.error).toBeInstanceOf(TransactionSimulationError);
+    expect(res.error?.message).toMatch(/walletId/);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

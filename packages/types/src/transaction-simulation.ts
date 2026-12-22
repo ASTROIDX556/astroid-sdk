@@ -334,8 +334,8 @@ export interface TransactionSimulationResponse {
   fee?: string | number;
   minResourceFee?: string | number;
   resultXdr?: string;
-  diagnostics?: unknown;
-  resourceUsage?: unknown;
+  diagnostics?: TransactionSimulationDiagnostics;
+  resourceUsage?: TransactionResourceEstimate;
   resources?: unknown;
   policyCompliance?: unknown;
   policyEvaluation?: unknown;

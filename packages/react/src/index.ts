@@ -1,3 +1,4 @@
+export { queryKeys, invalidateQueries, type QueryDomain } from './query-keys.js';
 export { AstroidProvider, type AstroidProviderProps } from './provider.js';
 export {
   useUpdateBudget as useBudgetMutation,
@@ -6,12 +7,22 @@ export {
   type UpdateBudgetMutationVariables,
   type AllocateBudgetVariables,
   type UpdateBudgetThresholdMutationVariables,
+  type UpdateBudgetMutationOptions,
+  type AllocateBudgetMutationOptions,
 } from './hooks/use-budget-mutations.js';
+export {
+  resolveInvalidationKeys,
+  invalidateKeys,
+  runMutationInvalidation,
+  type InvalidationKeySource,
+  type MutationInvalidationOptions,
+} from './hooks/invalidation.js';
+export type { AgentMutationOptions } from './hooks/useAgents.js';
+export type { PolicyMutationOptions } from './hooks/use-policies.js';
+export type { TransactionMutationOptions } from './hooks/use-transactions.js';
 export {
   useAstroid,
   useAstroidClient,
-  queryKeys,
-  invalidateQueries,
   useWallets,
   useWallet,
   useTransfer,
@@ -27,6 +38,8 @@ export {
   useArchiveAgent,
   useDeleteAgent,
   useAgentMutations,
+  useCreateAgentMutation,
+  useUpdateAgentMutation,
   type UseAgentMutationsResult,
   useSimulatePolicy,
   type WalletMutationVariables,
@@ -95,8 +108,10 @@ export {
   useBudgets,
   useCreateBudget,
   useUpdateBudget,
+  useRevokeBudget,
   useUpdateBudgetMutation,
   type UpdateBudgetVariables,
+  type UseUpdateBudgetOptions,
   type CreateBudgetVariables,
   type CreateBudgetResponse,
   type UseCreateBudgetOptions,
@@ -131,6 +146,8 @@ export {
   useBudgetThresholds,
   budgetAlertKeys,
   type UseBudgetAlertsOptions,
+  type UseBudgetAlertsResult,
+  type BudgetAlertThresholdStatus,
 } from './hooks/useBudgetAlerts.js';
 export {
   usePolicies,

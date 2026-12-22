@@ -110,7 +110,7 @@ describe('validateAgentConfig — input validation and helper utilities (#462)',
   });
 
   describe('key formats validation', () => {
-    it('throws when stellarAddress is not a valid 52-char G-prefixed Stellar public key', () => {
+    it('throws when stellarAddress is not a valid 56-char G-prefixed Stellar public key', () => {
       expect(() =>
         validateAgentConfig({
           ...validMinimalConfig,
@@ -128,7 +128,7 @@ describe('validateAgentConfig — input validation and helper utilities (#462)',
       expect(() =>
         validateAgentConfig({
           ...validMinimalConfig,
-          stellarAddress: `S${'A'.repeat(51)}`, // S-prefix secret seed
+          stellarAddress: `S${'A'.repeat(55)}`, // S-prefix secret seed
         }),
       ).toThrow(ValidationError);
     });

@@ -4,6 +4,7 @@ import {
   computeRetryDelay,
   createRetryMiddleware,
   isRetryableStatus,
+  resolveRetryOptions,
   retryMiddleware,
   type RetryConfig,
 } from '../retry.js';
@@ -38,5 +39,52 @@ describe('@astroid/client retry module', () => {
     expect(computeRetryDelay(1, CONFIG, 503, undefined, () => 0.5)).toBe(50);
     expect(computeRetryDelay(2, CONFIG, 503, undefined, () => 0.5)).toBe(100);
     expect(computeRetryDelay(10, CONFIG, 503, undefined, () => 1)).toBe(1_000);
+  });
+});
+
+describe('resolveRetryOptions', () => {
+  it('maps retries, minTimeout, maxTimeout and factor to core retry options', () => {
+    expect(
+      resolveRetryOptions({ retries: 4, minTimeout: 100, maxTimeout: 2_000, factor: 3 }),
+    ).toEqual({
+      maxRetries: 4,
+      baseDelayMs: 100,
+      maxDelayMs: 2_000,
+      backoffFactor: 3,
+    });
+  });
+
+  it('omits fields that were not supplied and preserves retryable statuses and jitter', () => {
+    expect(resolveRetryOptions({ retryableStatuses: [429, 503], jitter: false })).toEqual({
+      retryableStatuses: [429, 503],
+      jitter: false,
+    });
+    expect(resolveRetryOptions({})).toEqual({});
+  });
+
+  it('prefers canonical shorthand names over aliases', () => {
+    expect(
+      resolveRetryOptions({
+        retries: 5,
+        maxRetries: 1,
+        minTimeout: 50,
+        baseDelay: 10,
+        baseDelayMs: 20,
+        retryDelay: 30,
+        maxTimeout: 500,
+        maxDelay: 100,
+        maxDelayMs: 200,
+        backoffFactor: 2.5,
+        factor: 9,
+        retryableStatuses: [429],
+        retryableStatusCodes: [500],
+      }),
+    ).toEqual({
+      maxRetries: 5,
+      baseDelayMs: 50,
+      maxDelayMs: 500,
+      backoffFactor: 2.5,
+      retryableStatuses: [429],
+    });
   });
 });

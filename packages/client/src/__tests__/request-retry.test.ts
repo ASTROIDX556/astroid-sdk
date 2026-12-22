@@ -188,7 +188,7 @@ describe('#272 — retry behaviour', () => {
   });
 
   it('retries the default transient statuses (429, 500, 502, 503, 504)', async () => {
-    for (const status of [429, 500, 502, 503, 504]) {
+    for (const status of [408, 429, 500, 502, 503, 504]) {
       const fetchMock = fetchQueue(errorResponse(status), okResponse({ id: 'w' }));
       const client = new Astroid({ ...BASE, fetch: fetchMock, minTimeout: 1, maxTimeout: 5 });
 

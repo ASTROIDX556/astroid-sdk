@@ -99,7 +99,7 @@ export function isValidStellarPublicKey(value: unknown): value is string {
 export function assertValidStellarPublicKey(value: unknown, field = 'stellarAddress'): void {
   if (!isValidStellarPublicKey(value)) {
     fail(
-      `Agent validation failed: "${field}" must be a valid Stellar public key (G…, 56 characters).`,
+      `Agent validation failed: "${field}" must be a valid Stellar public key (G…, 52 or 56 characters).`,
       { field, received: value, expected: 'Stellar public key (G…)' },
     );
   }

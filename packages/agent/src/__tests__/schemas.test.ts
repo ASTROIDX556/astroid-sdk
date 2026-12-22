@@ -5,13 +5,16 @@ import { AgentStatus } from '@astroid/types';
 import { AstroidValidationError } from '../errors.js';
 import { AgentResource } from '../agent.js';
 import {
+  AgentConfigSchema,
   AgentEventSubscriptionOptionsSchema,
   AgentEventSubscriptionSchema,
   AgentLifecycleEventSchema,
   AgentQueryParamsSchema,
   CreateAgentParamsSchema,
   ListAgentEventsParamsSchema,
+  UpdateAgentParamsSchema,
   assertValidAgentQueryParams,
+  parseAgentConfig,
   parseAgentEventSubscriptionOptions,
   parseAgentQueryParams,
   parseListAgentEventsParams,
@@ -24,6 +27,8 @@ const VALID_CREATE = {
   capabilities: ['swap'],
   initialBudget: { currency: 'USDC', amount: '500' },
 };
+
+const VALID_STELLAR_ADDRESS = `G${'A'.repeat(55)}`;
 
 /** Narrow a thrown unknown value to the field-addressed validation error. */
 function asValidationError(error: unknown): AstroidValidationError {
@@ -163,6 +168,18 @@ describe('agent Zod schemas (issue #527)', () => {
       expect(validationError.details?.['field']).toBe('metadata.stellarAddress');
     });
 
+    it('rejects unknown top-level and nested initial-budget fields', () => {
+      expect(() => parseCreateAgentParams({ ...VALID_CREATE, unexpected: true })).toThrow(
+        AstroidValidationError,
+      );
+      expect(() =>
+        parseCreateAgentParams({
+          ...VALID_CREATE,
+          initialBudget: { ...VALID_CREATE.initialBudget, extra: true },
+        }),
+      ).toThrow(AstroidValidationError);
+    });
+
     it('rejects Stellar amounts with more than seven fractional digits', () => {
       let caught: unknown;
       try {
@@ -174,6 +191,23 @@ describe('agent Zod schemas (issue #527)', () => {
         caught = error;
       }
       expect(asValidationError(caught).details?.['field']).toBe('initialBudget.amount');
+    });
+
+    it('rejects duplicate capabilities with a descriptive message', () => {
+      expect(CreateAgentParamsSchema.safeParse({
+        ...VALID_CREATE,
+        capabilities: ['swap', 'swap'],
+      }).success).toBe(false);
+
+      let caught: unknown;
+      try {
+        parseCreateAgentParams({ ...VALID_CREATE, capabilities: ['swap', ' swap '] });
+      } catch (error) {
+        caught = error;
+      }
+      const validationError = asValidationError(caught);
+      expect(validationError.details?.['field']).toBe('capabilities');
+      expect(validationError.message).toMatch(/Duplicate capability "swap"/);
     });
   });
 
@@ -206,6 +240,98 @@ describe('agent Zod schemas (issue #527)', () => {
       const validationError = asValidationError(caught);
       expect(validationError.details?.['field']).toBe('status');
     });
+
+    it('rejects unknown update fields while allowing a valid partial update', () => {
+      expect(() => parseUpdateAgentParams({ status: AgentStatus.PAUSED, unknown: true })).toThrow(
+        AstroidValidationError,
+      );
+      expect(parseUpdateAgentParams({ status: AgentStatus.PAUSED })).toEqual({
+        status: AgentStatus.PAUSED,
+      });
+    });
+
+    it('rejects duplicate capabilities on update', () => {
+      expect(
+        UpdateAgentParamsSchema.safeParse({ capabilities: ['trade', 'trade'] }).success,
+      ).toBe(false);
+    });
+
+    it('allows primaryWalletId to be detached with null', () => {
+      expect(parseUpdateAgentParams({ primaryWalletId: null })).toEqual({
+        primaryWalletId: null,
+      });
+    });
+  });
+
+  describe('AgentConfigSchema', () => {
+    const validConfig = {
+      ...VALID_CREATE,
+      role: 'FINANCE',
+      status: AgentStatus.ACTIVE,
+      stellarAddress: VALID_STELLAR_ADDRESS,
+      publicKey: VALID_STELLAR_ADDRESS,
+      signerAddress: VALID_STELLAR_ADDRESS,
+      signingKey: 'secret-material-placeholder',
+      policyIds: ['pol_1', 'pol_2'],
+      metadata: { team: 'ops', tags: ['prod'], stellarAddress: VALID_STELLAR_ADDRESS },
+    };
+
+    it('accepts a complete configuration payload', () => {
+      expect(AgentConfigSchema.safeParse(validConfig).success).toBe(true);
+      expect(parseAgentConfig(validConfig)).toEqual(validConfig);
+    });
+
+    it('accepts the budget alias in place of initialBudget', () => {
+      const parsed = parseAgentConfig({
+        ...validConfig,
+        initialBudget: undefined,
+        budget: validConfig.initialBudget,
+      });
+      expect(parsed.budget).toEqual(validConfig.initialBudget);
+    });
+
+    it('rejects a missing budget', () => {
+      let caught: unknown;
+      try {
+        parseAgentConfig({ ...validConfig, initialBudget: undefined });
+      } catch (error) {
+        caught = error;
+      }
+      const validationError = asValidationError(caught);
+      expect(validationError.details?.['field']).toBe('initialBudget');
+      expect(validationError.message).toMatch(/initialBudget/);
+    });
+
+    it('rejects malformed Stellar keys with an actionable field path', () => {
+      for (const field of ['stellarAddress', 'publicKey', 'signerAddress'] as const) {
+        const result = AgentConfigSchema.safeParse({ ...validConfig, [field]: 'not-a-key' });
+        expect(result.success, field).toBe(false);
+        if (!result.success) {
+          expect(result.error.issues[0]?.path).toEqual([field]);
+          expect(result.error.issues[0]?.message).toMatch(/Stellar public key/);
+        }
+      }
+    });
+
+    it('rejects blank signing keys, invalid roles/statuses, and bad policy ids', () => {
+      expect(AgentConfigSchema.safeParse({ ...validConfig, signingKey: '  ' }).success).toBe(false);
+      expect(AgentConfigSchema.safeParse({ ...validConfig, role: 'BOGUS' }).success).toBe(false);
+      expect(AgentConfigSchema.safeParse({ ...validConfig, status: 'BOGUS' }).success).toBe(false);
+      expect(
+        AgentConfigSchema.safeParse({ ...validConfig, policyIds: ['pol_1', ''] }).success,
+      ).toBe(false);
+    });
+
+    it('rejects duplicate capabilities in a configuration', () => {
+      const result = AgentConfigSchema.safeParse({
+        ...validConfig,
+        capabilities: ['trade', 'trade'],
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.message).toMatch(/Duplicate capability/);
+      }
+    });
   });
 
   describe('AgentQueryParamsSchema', () => {
@@ -224,6 +350,13 @@ describe('agent Zod schemas (issue #527)', () => {
         tag: 'treasury',
         search: 'bot',
       });
+    });
+
+    it('accepts date filters but rejects unknown query parameters', () => {
+      expect(
+        parseAgentQueryParams({ from: '2026-01-01T00:00:00Z', to: '2026-01-31T23:59:59Z' }),
+      ).toEqual({ from: '2026-01-01T00:00:00Z', to: '2026-01-31T23:59:59Z' });
+      expect(() => parseAgentQueryParams({ extra: 'unexpected' })).toThrow(AstroidValidationError);
     });
 
     it('treats missing parameters as an empty query', () => {
@@ -268,13 +401,13 @@ describe('agent Zod schemas (issue #527)', () => {
       return { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() };
     }
 
-    it('normalizes out-of-bound list limits before dispatching', async () => {
+    it('rejects out-of-bound list limits before dispatching', async () => {
       const http = createClientMock();
       http.get.mockResolvedValue({ data: { data: [], meta: { page: 1, limit: 1, total: 0, totalPages: 0 } } });
       const resource = new AgentResource(http as never);
 
-      await resource.list({ limit: 0 });
-      expect(http.get).toHaveBeenCalledWith('/agents', expect.objectContaining({ query: { limit: 1 } }));
+      await expect(resource.list({ limit: 0 })).rejects.toBeInstanceOf(AstroidValidationError);
+      await expect(resource.list({ limit: 500 })).rejects.toBeInstanceOf(AstroidValidationError);
       await expect(
         resource.list({ limit: 'not-a-number' as never }),
       ).rejects.toBeInstanceOf(AstroidValidationError);

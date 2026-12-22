@@ -8,14 +8,56 @@ import type {
   Paginated,
   UpdateAgentParams,
 } from '@astroid/types';
-import { queryKeys } from '../hooks.js';
+import { queryKeys } from '../query-keys.js';
 import {
   invalidateAgentQueries,
   patchAgentDetail,
   patchAgentInLists,
   rollbackAgentCache,
   snapshotAgentCache,
+  type OptimisticAgentContext,
 } from './optimistic-agent.js';
+import {
+  invalidateKeys,
+  resolveInvalidationKeys,
+  type MutationInvalidationOptions,
+} from './invalidation.js';
+
+/** Optional callbacks and invalidation controls for agent mutation hooks. */
+export interface AgentMutationOptions<TData, TVariables>
+  extends MutationInvalidationOptions<TData, TVariables> {
+  /** Called after the mutation succeeds and default invalidation finishes. */
+  onSuccess?: (
+    data: TData,
+    variables: TVariables,
+    context: OptimisticAgentContext | undefined,
+  ) => void | Promise<void>;
+  /** Called after the mutation fails and the optimistic cache is rolled back. */
+  onError?: (
+    error: Error,
+    variables: TVariables,
+    context: OptimisticAgentContext | undefined,
+  ) => void | Promise<void>;
+}
+
+/** Run default and custom invalidation, then the caller's `onSuccess`. */
+async function finishAgentMutation<TData, TVariables>(
+  queryClient: Parameters<typeof invalidateAgentQueries>[0],
+  options: AgentMutationOptions<TData, TVariables> | undefined,
+  data: TData,
+  variables: TVariables,
+  context: OptimisticAgentContext | undefined,
+  defaultInvalidate: () => Promise<void>,
+): Promise<void> {
+  if (options?.invalidateOnSuccess !== false) {
+    await defaultInvalidate();
+  }
+  await invalidateKeys(
+    queryClient,
+    resolveInvalidationKeys(options?.invalidateQueries, data, variables),
+  );
+  await options?.onSuccess?.(data, variables, context);
+}
 
 /* -------------------------------------------------------------------------- */
 /* useCreateAgent — optimistic: prepend to list cache                          */
@@ -39,7 +81,9 @@ import {
  * createAgent.mutate({ name: 'Treasury', capabilities: ['transfer'], initialBudget: { currency: 'USDC', amount: '100' } });
  * ```
  */
-export function useCreateAgent(): UseMutationResult<Agent, Error, CreateAgentParams> {
+export function useCreateAgent(
+  options?: AgentMutationOptions<Agent, CreateAgentParams>,
+): UseMutationResult<Agent, Error, CreateAgentParams> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
 
@@ -83,12 +127,14 @@ export function useCreateAgent(): UseMutationResult<Agent, Error, CreateAgentPar
 
       return context;
     },
-    onError: (_err, _vars, context) => {
+    onError: async (err, vars, context) => {
       rollbackAgentCache(queryClient, context);
+      await options?.onError?.(err, vars, context);
     },
-    onSettled: () => {
-      // Invalidate so TanStack Query re-fetches the authoritative state.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.agents.all });
+    onSuccess: async (data, vars, context) => {
+      await finishAgentMutation(queryClient, options, data, vars, context, () =>
+        queryClient.invalidateQueries({ queryKey: queryKeys.agents.all }),
+      );
     },
   });
 }
@@ -116,7 +162,9 @@ export interface UpdateAgentVariables {
  * On settle the specific agent's detail key and the list/aggregate keys are
  * invalidated so the cache reconciles with server truth.
  */
-export function useUpdateAgent(): UseMutationResult<Agent, Error, UpdateAgentVariables> {
+export function useUpdateAgent(
+  options?: AgentMutationOptions<Agent, UpdateAgentVariables>,
+): UseMutationResult<Agent, Error, UpdateAgentVariables> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
 
@@ -137,11 +185,14 @@ export function useUpdateAgent(): UseMutationResult<Agent, Error, UpdateAgentVar
 
       return context;
     },
-    onError: (_err, _vars, context) => {
+    onError: async (err, vars, context) => {
       rollbackAgentCache(queryClient, context);
+      await options?.onError?.(err, vars, context);
     },
-    onSettled: (_data, _error, { id }) => {
-      void invalidateAgentQueries(queryClient, id);
+    onSuccess: async (data, vars, context) => {
+      await finishAgentMutation(queryClient, options, data, vars, context, () =>
+        invalidateAgentQueries(queryClient, vars.id),
+      );
     },
   });
 }
@@ -167,11 +218,9 @@ export interface UpdateAgentStatusVariables {
  * failures roll back to the pre-mutation snapshot, and the affected keys are
  * invalidated on settle.
  */
-export function useUpdateAgentStatus(): UseMutationResult<
-  Agent,
-  Error,
-  UpdateAgentStatusVariables
-> {
+export function useUpdateAgentStatus(
+  options?: AgentMutationOptions<Agent, UpdateAgentStatusVariables>,
+): UseMutationResult<Agent, Error, UpdateAgentStatusVariables> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
 
@@ -190,11 +239,14 @@ export function useUpdateAgentStatus(): UseMutationResult<
 
       return context;
     },
-    onError: (_err, _vars, context) => {
+    onError: async (err, vars, context) => {
       rollbackAgentCache(queryClient, context);
+      await options?.onError?.(err, vars, context);
     },
-    onSettled: (_data, _error, { id }) => {
-      void invalidateAgentQueries(queryClient, id);
+    onSuccess: async (data, vars, context) => {
+      await finishAgentMutation(queryClient, options, data, vars, context, () =>
+        invalidateAgentQueries(queryClient, vars.id),
+      );
     },
   });
 }
@@ -219,11 +271,9 @@ export interface UpdateAgentMetadataVariables {
  * API's merge semantics — instead of replacing it, so keys the UI did not send
  * keep their cached values until the server responds.
  */
-export function useUpdateAgentMetadata(): UseMutationResult<
-  Agent,
-  Error,
-  UpdateAgentMetadataVariables
-> {
+export function useUpdateAgentMetadata(
+  options?: AgentMutationOptions<Agent, UpdateAgentMetadataVariables>,
+): UseMutationResult<Agent, Error, UpdateAgentMetadataVariables> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
 
@@ -253,11 +303,14 @@ export function useUpdateAgentMetadata(): UseMutationResult<
 
       return context;
     },
-    onError: (_err, _vars, context) => {
+    onError: async (err, vars, context) => {
       rollbackAgentCache(queryClient, context);
+      await options?.onError?.(err, vars, context);
     },
-    onSettled: (_data, _error, { id }) => {
-      void invalidateAgentQueries(queryClient, id);
+    onSuccess: async (data, vars, context) => {
+      await finishAgentMutation(queryClient, options, data, vars, context, () =>
+        invalidateAgentQueries(queryClient, vars.id),
+      );
     },
   });
 }
@@ -273,7 +326,9 @@ export function useUpdateAgentMetadata(): UseMutationResult<
  * `ARCHIVED` status instantly, in-flight refetches are cancelled, failures roll
  * back to the pre-mutation snapshot, and the affected keys are invalidated on settle.
  */
-export function useArchiveAgent(): UseMutationResult<Agent, Error, string> {
+export function useArchiveAgent(
+  options?: AgentMutationOptions<Agent, string>,
+): UseMutationResult<Agent, Error, string> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
 
@@ -291,11 +346,14 @@ export function useArchiveAgent(): UseMutationResult<Agent, Error, string> {
 
       return context;
     },
-    onError: (_err, _id, context) => {
+    onError: async (err, id, context) => {
       rollbackAgentCache(queryClient, context);
+      await options?.onError?.(err, id, context);
     },
-    onSettled: (_data, _error, id) => {
-      void invalidateAgentQueries(queryClient, id);
+    onSuccess: async (data, id, context) => {
+      await finishAgentMutation(queryClient, options, data, id, context, () =>
+        invalidateAgentQueries(queryClient, id),
+      );
     },
   });
 }
@@ -312,7 +370,9 @@ export function useArchiveAgent(): UseMutationResult<Agent, Error, string> {
  * mutation fails the previous list caches (and detail, if snapshotted) are
  * restored. On settle the detail and list queries are invalidated.
  */
-export function useDeleteAgent(): UseMutationResult<void, Error, string> {
+export function useDeleteAgent(
+  options?: AgentMutationOptions<void, string>,
+): UseMutationResult<void, Error, string> {
   const astroid = useAstroidClient();
   const queryClient = useQueryClient();
 
@@ -326,11 +386,14 @@ export function useDeleteAgent(): UseMutationResult<void, Error, string> {
 
       return context;
     },
-    onError: (_err, _id, context) => {
+    onError: async (err, id, context) => {
       rollbackAgentCache(queryClient, context);
+      await options?.onError?.(err, id, context);
     },
-    onSettled: (_data, _error, id) => {
-      void invalidateAgentQueries(queryClient, id);
+    onSuccess: async (data, id, context) => {
+      await finishAgentMutation(queryClient, options, data, id, context, () =>
+        invalidateAgentQueries(queryClient, id),
+      );
     },
   });
 }

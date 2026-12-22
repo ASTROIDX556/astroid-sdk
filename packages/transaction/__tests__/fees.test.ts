@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { TransactionFeeEstimationClient } from '../src/fees.js';
-import { estimateTransactionFee } from '../src/fees.js';
+import { checkFeePolicyLimit, estimateTransactionFee } from '../src/fees.js';
 
 function makeClient(data: unknown): {
   client: TransactionFeeEstimationClient;
@@ -10,6 +10,30 @@ function makeClient(data: unknown): {
   const post = vi.fn(async () => ({ data }));
   return { client: { post } as TransactionFeeEstimationClient, post };
 }
+
+describe('checkFeePolicyLimit', () => {
+  it('returns a warning when the recommended fee exceeds the policy limit', () => {
+    expect(checkFeePolicyLimit(1_500, 1_000)).toEqual({
+      recommendedFee: 1_500,
+      policyMaxFee: 1_000,
+      exceedsLimit: true,
+      warning: 'Recommended fee 1500 stroops exceeds policy limit 1000 stroops.',
+    });
+  });
+
+  it('does not warn when the recommended fee is within policy', () => {
+    expect(checkFeePolicyLimit(900, 1_000)).toEqual({
+      recommendedFee: 900,
+      policyMaxFee: 1_000,
+      exceedsLimit: false,
+    });
+  });
+
+  it('rejects malformed fee values', () => {
+    expect(() => checkFeePolicyLimit(-1, 1_000)).toThrow();
+    expect(() => checkFeePolicyLimit(1_500, Number.NaN)).toThrow();
+  });
+});
 
 describe('estimateTransactionFee', () => {
   it('posts transaction XDR and normalizes the backend fee recommendation', async () => {

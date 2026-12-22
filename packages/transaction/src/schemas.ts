@@ -9,15 +9,48 @@
 
 import { Account, Networks } from '@stellar/stellar-base';
 import { ValidationError } from '@astroid/errors';
-import { AssetDescriptorSchema } from '@astroid/types';
+import {
+  AssetDescriptorSchema,
+  TransactionFeeBumpSuggestionSchema,
+  TransactionResourceEstimateSchema,
+  TransactionSimulationDiagnosticsSchema,
+  TransactionSimulationPolicyComplianceSchema,
+  TransactionSimulationPolicyViolationSchema,
+  TransactionSimulationRequestSchema as TransactionSimulationRequestBaseSchema,
+  TransactionSimulationResponseSchema,
+  TransactionSimulationStatusSchema,
+  type TransactionSimulationResponse,
+  type ValidatedTransactionFeeBumpSuggestion,
+  type ValidatedTransactionResourceEstimate,
+  type ValidatedTransactionSimulationDiagnostics,
+  type ValidatedTransactionSimulationPolicyCompliance,
+  type ValidatedTransactionSimulationPolicyViolation,
+  type ValidatedTransactionSimulationStatus,
+} from '@astroid/types';
 import { z } from 'zod';
+
+export {
+  TransactionFeeBumpSuggestionSchema,
+  TransactionResourceEstimateSchema,
+  TransactionSimulationDiagnosticsSchema,
+  TransactionSimulationPolicyComplianceSchema,
+  TransactionSimulationPolicyViolationSchema,
+  TransactionSimulationResponseSchema,
+  TransactionSimulationStatusSchema,
+  type TransactionSimulationResponse,
+  type ValidatedTransactionFeeBumpSuggestion,
+  type ValidatedTransactionResourceEstimate,
+  type ValidatedTransactionSimulationDiagnostics,
+  type ValidatedTransactionSimulationPolicyCompliance,
+  type ValidatedTransactionSimulationPolicyViolation,
+  type ValidatedTransactionSimulationStatus,
+};
 
 import { decodeTransactionXDR } from './decoder.js';
 import {
   isValidAssetIdentifier,
   isValidMemoId,
   isValidStellarPublicKey,
-  isValidXdr,
 } from './validate.js';
 
 const stellarAmountPattern = /^\d+(?:\.\d{1,7})?$/;
@@ -124,18 +157,13 @@ export const AssetPaymentTransactionInputSchema = z
   })
   .passthrough();
 
-const simulationRequestBaseSchema = z.object({
-  transactionXdr: z.string().trim().min(1, 'transactionXdr is required').refine(isValidXdr, {
-    message: 'transactionXdr must be canonical base64-encoded XDR',
-  }),
-  networkPassphrase: z.string().trim().min(1).optional(),
-  walletId: z.string().trim().min(1).optional(),
-  agentId: z.string().trim().min(1).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
-
-/** Schema for a remote transaction simulation request. */
-export const TransactionSimulationRequestSchema = simulationRequestBaseSchema.superRefine(
+/**
+ * Schema for a remote transaction simulation request.
+ *
+ * Extends the shared `@astroid/types` request schema with envelope decoding,
+ * so a malformed transaction cannot reach the HTTP client.
+ */
+export const TransactionSimulationRequestSchema = TransactionSimulationRequestBaseSchema.superRefine(
   (request, context) => {
     try {
       decodeTransactionXDR(request.transactionXdr, request.networkPassphrase ?? Networks.PUBLIC);
@@ -244,4 +272,49 @@ export function parseTransactionSimulationRequest(
       cause: result.error,
     },
   );
+}
+
+/**
+ * Validate and return a transaction simulation response payload.
+ *
+ * Accepts complete or partial simulation responses (including omitted optional
+ * fee fields) while rejecting malformed types or unknown keys with a
+ * descriptive {@link ValidationError}.
+ *
+ * @param response Untrusted simulation response payload.
+ * @returns The validated {@link TransactionSimulationResponse}.
+ * @throws {ValidationError} With the invalid field in `details.field`.
+ */
+export function parseTransactionSimulationResponse(
+  response: unknown,
+): TransactionSimulationResponse {
+  const result = TransactionSimulationResponseSchema.safeParse(response);
+  if (result.success) return result.data as TransactionSimulationResponse;
+
+  const issues = result.error.issues.map((issue) => ({
+    field: issue.path.length > 0 ? issue.path.map(String).join('.') : '(root)',
+    message: issue.message,
+  }));
+  const first = issues[0];
+  const field = first?.field ?? '(root)';
+  throw new ValidationError(
+    `Transaction simulation response validation failed: ${field} ${first?.message ?? 'is invalid'}.`,
+    {
+      code: 'INVALID_TRANSACTION_SIMULATION_RESPONSE',
+      details: { field, issues },
+      cause: result.error,
+    },
+  );
+}
+
+/**
+ * Non-throwing runtime type guard for {@link TransactionSimulationResponse}.
+ *
+ * @param value The untrusted value to check.
+ * @returns `true` if `value` conforms to {@link TransactionSimulationResponseSchema}.
+ */
+export function isValidTransactionSimulationResponse(
+  value: unknown,
+): value is TransactionSimulationResponse {
+  return TransactionSimulationResponseSchema.safeParse(value).success;
 }

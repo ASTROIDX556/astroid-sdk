@@ -6,10 +6,13 @@ import { describe, it, expect } from 'vitest';
 import {
   assertType,
   isAgent,
+  isAgentDto,
   isArrayOf,
   isAssetBalance,
   isBudget,
+  isBudgetDto,
   isBudgetPeriod,
+  isWalletDto,
   isStellarNetwork,
   isWallet,
   isWalletBalance,
@@ -138,6 +141,29 @@ describe('isAgent', () => {
     } else {
       throw new Error('expected an agent');
     }
+  });
+});
+
+describe('Zod DTO guards', () => {
+  it('accept valid Agent, Wallet and Budget payloads', () => {
+    expect(isAgentDto(agent)).toBe(true);
+    expect(isWalletDto(wallet)).toBe(true);
+    expect(isBudgetDto(budget)).toBe(true);
+  });
+
+  it('reject payloads with missing required fields or invalid formats', () => {
+    expect(isAgentDto({ ...agent, id: undefined })).toBe(false);
+    expect(isAgentDto({ ...agent, createdAt: 'not-a-date' })).toBe(false);
+    expect(isWalletDto({ ...wallet, walletType: 'HOT' })).toBe(false);
+    expect(isBudgetDto({ ...budget, period: 'BIWEEKLY' })).toBe(false);
+    expect(isBudgetDto({ ...budget, limitAmount: 1000 })).toBe(false);
+  });
+
+  it('narrows unknown payloads to the matching entity type', () => {
+    const value: unknown = budget;
+    if (!isBudgetDto(value)) throw new Error('expected a budget DTO');
+    const remaining: string = value.remaining;
+    expect(remaining).toBe('749.50');
   });
 });
 

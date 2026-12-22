@@ -4,7 +4,12 @@
  * @module
  */
 
+import { Networks, type FeeBumpTransaction, type Transaction } from '@stellar/stellar-base';
 import { z } from 'zod';
+
+import { encodeTransaction } from './builder.js';
+import { decodeTransactionXDR } from './decoder.js';
+import { MAX_OPERATIONS, MAX_TOTAL_FEE_STROOPS, MIN_BASE_FEE_STROOPS } from './validator.js';
 
 /** Fee values reported by a simulation. */
 export interface SimulationFeeStats {
@@ -232,3 +237,212 @@ export function parseSimulationResult(input: unknown): ParsedSimulationResult {
 
 /** Alias for {@link parseSimulationResult}. */
 export const parseTransactionSimulation = parseSimulationResult;
+
+/* -------------------------------------------------------------------------- */
+/* Pre-submission simulation validation                                        */
+/* -------------------------------------------------------------------------- */
+
+/** Machine-readable codes emitted by {@link validateSimulationInput}. */
+export type SimulationValidationCode =
+  | 'INVALID_ENVELOPE'
+  | 'NO_OPERATIONS'
+  | 'TOO_MANY_OPERATIONS'
+  | 'ZERO_OR_NEGATIVE_FEE'
+  | 'FEE_BELOW_MINIMUM'
+  | 'FEE_CEILING_EXCEEDED'
+  | 'MISSING_REQUIRED_SIGNER'
+  | 'POLICY_VIOLATION';
+
+/** One problem found before a transaction is sent for simulation. */
+export interface SimulationValidationViolation {
+  /** Machine-readable violation code. */
+  code: SimulationValidationCode;
+  /** Field or context value that failed validation. */
+  field: string;
+  /** Human-readable explanation of the violation. */
+  message: string;
+}
+
+/** Policy constraints supplied as part of a simulation validation context. */
+export interface SimulationPolicyContext {
+  /** Whether the policy allows the transaction. */
+  allowed?: boolean;
+  /** Optional policy-level operation ceiling. */
+  maxOperations?: number;
+  /** Optional policy-level total fee ceiling in stroops. */
+  feeCeiling?: number;
+  /** Policy violations already detected by the policy engine. */
+  violations?: Array<{ code?: string; message?: string }>;
+}
+
+/** Context used to validate a transaction before simulation. */
+export interface SimulationValidationContext {
+  /** Network passphrase used to decode an XDR envelope. Defaults to public. */
+  networkPassphrase?: string;
+  /** Maximum number of operations allowed. Defaults to {@link MAX_OPERATIONS}. */
+  maxOperations?: number;
+  /** Maximum total fee in stroops. Defaults to {@link MAX_TOTAL_FEE_STROOPS}. */
+  feeCeiling?: number;
+  /** Minimum total fee in stroops. Defaults to `operationCount × MIN_BASE_FEE_STROOPS`. */
+  minFee?: number;
+  /** Public keys that must be present in `signers`. */
+  requiredSigners?: string[];
+  /** Public keys of signers available to sign the transaction. */
+  signers?: string[];
+  /** Optional policy constraints supplied by the caller. */
+  policy?: SimulationPolicyContext;
+}
+
+/** Structured result of pre-submission simulation validation. */
+export interface SimulationInputValidationResult {
+  /** Whether the transaction passed all checks. */
+  valid: boolean;
+  /** Pass/fail status for easy branching. */
+  status: 'passed' | 'failed';
+  /** Number of operations in the decoded transaction. */
+  operationCount: number;
+  /** Total fee bid decoded from the transaction, in stroops. */
+  fee: number;
+  /** Every violation found; empty when `valid` is `true`. */
+  violations: SimulationValidationViolation[];
+  /** Short human-readable reasons mirroring `violations`. */
+  reasons: string[];
+}
+
+/**
+ * Validate a transaction locally before dispatching it to the simulation API.
+ *
+ * Checks operation bounds, fee limits, required signer presence and optional
+ * policy constraints. The helper never throws for malformed envelopes: it
+ * returns a structured fail result with violation reasons.
+ *
+ * @param transactionOrXdr A base64 XDR envelope, a built `Transaction`, or a `FeeBumpTransaction`.
+ * @param context Optional operation, fee, signer and policy constraints.
+ * @returns A structured pass/fail result with every violation and reason.
+ *
+ * @example
+ * ```ts
+ * const result = validateSimulationInput(tx, {
+ *   maxOperations: 10,
+ *   feeCeiling: 1_000_000,
+ *   requiredSigners: [signer.publicKey()],
+ *   signers: [signer.publicKey()],
+ * });
+ * if (!result.valid) console.error(result.violations);
+ * ```
+ */
+export function validateSimulationInput(
+  transactionOrXdr: string | Transaction | FeeBumpTransaction,
+  context: SimulationValidationContext = {},
+): SimulationInputValidationResult {
+  const networkPassphrase = context.networkPassphrase ?? Networks.PUBLIC;
+  const policy = context.policy;
+  const maxOperations = policy?.maxOperations ?? context.maxOperations ?? MAX_OPERATIONS;
+  const feeCeiling = policy?.feeCeiling ?? context.feeCeiling ?? MAX_TOTAL_FEE_STROOPS;
+  const violations: SimulationValidationViolation[] = [];
+  const addViolation = (
+    code: SimulationValidationCode,
+    field: string,
+    message: string,
+  ): void => {
+    violations.push({ code, field, message });
+  };
+
+  let operationCount = 0;
+  let fee = 0;
+  try {
+    const xdr = encodeTransaction(transactionOrXdr);
+    const decoded = decodeTransactionXDR(xdr, networkPassphrase);
+    operationCount = decoded.operations.length;
+    fee = Number(decoded.fee);
+  } catch {
+    addViolation(
+      'INVALID_ENVELOPE',
+      'transactionXdr',
+      'Transaction must be a valid Stellar envelope.',
+    );
+    return {
+      valid: false,
+      status: 'failed',
+      operationCount,
+      fee,
+      violations,
+      reasons: violations.map((violation) => violation.message),
+    };
+  }
+
+  if (operationCount === 0) {
+    addViolation('NO_OPERATIONS', 'operations', 'Transaction must contain at least one operation.');
+  } else if (operationCount > maxOperations) {
+    addViolation(
+      'TOO_MANY_OPERATIONS',
+      'operations',
+      `Transaction has ${operationCount} operations; the maximum allowed is ${maxOperations}.`,
+    );
+  }
+
+  if (!Number.isFinite(fee) || fee <= 0) {
+    addViolation(
+      'ZERO_OR_NEGATIVE_FEE',
+      'fee',
+      'Transaction fee must be a positive number of stroops.',
+    );
+  } else {
+    const minFee = context.minFee ?? operationCount * MIN_BASE_FEE_STROOPS;
+    if (fee < minFee) {
+      addViolation(
+        'FEE_BELOW_MINIMUM',
+        'fee',
+        `Transaction fee ${fee} stroops is below the minimum ${minFee} stroops.`,
+      );
+    }
+    if (fee > feeCeiling) {
+      addViolation(
+        'FEE_CEILING_EXCEEDED',
+        'fee',
+        `Transaction fee ${fee} stroops exceeds the fee ceiling ${feeCeiling} stroops.`,
+      );
+    }
+  }
+
+  const providedSigners = new Set((context.signers ?? []).map((signer) => signer.trim()));
+  for (const requiredSigner of context.requiredSigners ?? []) {
+    if (!providedSigners.has(requiredSigner.trim())) {
+      addViolation(
+        'MISSING_REQUIRED_SIGNER',
+        'signers',
+        `Required signer ${requiredSigner} is missing.`,
+      );
+    }
+  }
+
+  if (policy) {
+    if (policy.allowed === false) {
+      addViolation(
+        'POLICY_VIOLATION',
+        'policy',
+        'The supplied policy does not allow this transaction.',
+      );
+    }
+    for (const policyViolation of policy.violations ?? []) {
+      addViolation(
+        'POLICY_VIOLATION',
+        'policy',
+        policyViolation.message ?? policyViolation.code ?? 'Transaction blocked by policy.',
+      );
+    }
+  }
+
+  const valid = violations.length === 0;
+  return {
+    valid,
+    status: valid ? 'passed' : 'failed',
+    operationCount,
+    fee,
+    violations,
+    reasons: violations.map((violation) => violation.message),
+  };
+}
+
+/** Alias for {@link validateSimulationInput}. */
+export const validateTransactionSimulation = validateSimulationInput;

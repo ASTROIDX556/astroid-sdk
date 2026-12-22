@@ -40,6 +40,36 @@ import {
 } from './schemas.js';
 import { ValidationError } from '@astroid/errors';
 
+/**
+ * Fluent builder for creating policy rules and their Zod-validated payload DTOs.
+ *
+ * @example
+ * ```ts
+ * const rule = PolicyRuleBuilder.create('Transfer limit')
+ *   .allowDestination('G...')
+ *   .maxAmount(500)
+ *   .build();
+ * ```
+ */
+export {
+  PolicyRuleBuilder,
+  PolicyBuilder,
+  policy,
+  assertValidPolicyRule,
+  validatePolicyRule,
+  isValidPolicyAddress,
+  isValidPolicyAsset,
+  type PolicyDraft,
+  type PolicyBuilderOptions,
+  type PolicyRuleBuilderOptions,
+  type PolicyDraftCandidate,
+  type PolicyValidationIssue,
+  type PolicyRuleValidationResult,
+  type PolicyRuleValidationList,
+  type PolicyRuleBuildResult,
+  type PolicyTimeWindow,
+} from './builder.js';
+
 /** Fluent builder for assembling policy simulation requests. */
 export { PolicySimulationBuilder, simulationParams } from './simulation-params.js';
 

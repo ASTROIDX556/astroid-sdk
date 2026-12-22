@@ -29,6 +29,7 @@
 import type { AssetBalance, Agent, Budget, Wallet, WalletBalance } from './entities.js';
 import { BudgetPeriod, StellarNetwork, WalletStatus, WalletType } from './enums.js';
 import { isAgentEntity } from './agent.js';
+import { AgentSchema, BudgetSchema, WalletSchema } from './schemas.js';
 
 /* -------------------------------------------------------------------------- */
 /* Primitive helpers                                                           */
@@ -177,6 +178,59 @@ export function isWallet(value: unknown): value is Wallet {
     isOptionalNullableString(value['label']) &&
     isOptionalNullableString(value['deletedAt'])
   );
+}
+
+/**
+ * Zod-backed runtime type guard for an {@link Agent} API DTO.
+ *
+ * Validates the full entity shape with {@link AgentSchema}, including enum
+ * values and ISO-8601 timestamps, and narrows the value to {@link Agent}.
+ *
+ * @param value - Any value, typically a parsed API response body.
+ * @returns `true` when `value` matches the Agent DTO schema.
+ *
+ * @example
+ * ```ts
+ * const body: unknown = await res.json();
+ * if (isAgentDto(body.data)) console.log(body.data.status);
+ * ```
+ */
+export function isAgentDto(value: unknown): value is Agent {
+  return AgentSchema.safeParse(value).success;
+}
+
+/**
+ * Zod-backed runtime type guard for a {@link Wallet} API DTO.
+ *
+ * Validates the full entity shape with {@link WalletSchema}, including enum
+ * values and ISO-8601 timestamps, and narrows the value to {@link Wallet}.
+ *
+ * @param value - Any value, typically a parsed API response body.
+ * @returns `true` when `value` matches the Wallet DTO schema.
+ */
+export function isWalletDto(value: unknown): value is Wallet {
+  return WalletSchema.safeParse(value).success;
+}
+
+/**
+ * Zod-backed runtime type guard for a {@link Budget} API DTO.
+ *
+ * Validates the full entity shape with {@link BudgetSchema}, including the
+ * budget period enum and ISO-8601 timestamps, and narrows the value to
+ * {@link Budget}.
+ *
+ * @param value - Any value, typically a parsed API response body.
+ * @returns `true` when `value` matches the Budget DTO schema.
+ *
+ * @example
+ * ```ts
+ * if (isBudgetDto(payload)) {
+ *   console.log(`${payload.spent} / ${payload.limitAmount} ${payload.currency}`);
+ * }
+ * ```
+ */
+export function isBudgetDto(value: unknown): value is Budget {
+  return BudgetSchema.safeParse(value).success;
 }
 
 /**

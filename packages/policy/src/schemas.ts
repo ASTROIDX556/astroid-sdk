@@ -88,8 +88,8 @@ export const PolicyCreateInputSchema: z.ZodType<PolicyCreateInput> = z
     description: z.string().nullable().optional(),
     type: PolicyTypeSchema,
     configuration: PolicyConfigurationSchema,
-    priority: z.number().optional(),
-    enabled: z.boolean().optional(),
+    priority: z.number(),
+    enabled: z.boolean(),
     agentId: z.string().nullable().optional(),
   })
   .passthrough()

@@ -18,7 +18,7 @@ import {
   validateUpdateAgentParams,
 } from '../validation.js';
 
-/** A format-valid agent payload address (`G` + 51 base-32 characters). */
+/** A format-valid agent payload address (`G` + 55 base-32 characters). */
 const VALID_ADDRESS = `G${'A'.repeat(55)}`;
 
 /** A minimal valid create payload, spread as the base of most cases. */
@@ -232,10 +232,10 @@ describe('Agent validation schemas', () => {
     it('rejects malformed keys and non-strings', () => {
       expect(isValidStellarPublicKey('')).toBe(false);
       expect(isValidStellarPublicKey('GABC')).toBe(false);
-      expect(isValidStellarPublicKey(`S${'A'.repeat(51)}`)).toBe(false); // wrong prefix
-      expect(isValidStellarPublicKey(`G${'a'.repeat(51)}`)).toBe(false); // lowercase base32
-      expect(isValidStellarPublicKey(`G${'A'.repeat(50)}`)).toBe(false); // too short
-      expect(isValidStellarPublicKey(`G${'A'.repeat(52)}`)).toBe(false); // too long
+      expect(isValidStellarPublicKey(`S${'A'.repeat(55)}`)).toBe(false); // wrong prefix
+      expect(isValidStellarPublicKey(`G${'a'.repeat(55)}`)).toBe(false); // lowercase base32
+      expect(isValidStellarPublicKey(`G${'A'.repeat(54)}`)).toBe(false); // too short
+      expect(isValidStellarPublicKey(`G${'A'.repeat(56)}`)).toBe(false); // too long
       expect(isValidStellarPublicKey(undefined)).toBe(false);
       expect(isValidStellarPublicKey(123)).toBe(false);
     });
@@ -680,11 +680,9 @@ describe('@astroid/types DTO schemas agree with the @astroid/agent guards', () =
     }
   });
 
-  it('additionally guards the conventional top-level stellarAddress, which is not part of the DTO', () => {
+  it('rejects unknown top-level stellarAddress fields in the strict DTO schema', () => {
     const malformed = { ...VALID_CREATE, stellarAddress: 'not-an-address' };
-    // The DTO schema describes the typed payload only, so it strips the extra key…
-    expect(CreateAgentDtoSchema.safeParse(malformed).success).toBe(true);
-    // …while the request path refuses to send a malformed address over the wire.
+    expect(CreateAgentDtoSchema.safeParse(malformed).success).toBe(false);
     expect(isValidCreateAgentParams(malformed)).toBe(false);
     expect(isValidCreateAgentParams({ ...VALID_CREATE, stellarAddress: STELLAR_ADDRESS })).toBe(
       true,
