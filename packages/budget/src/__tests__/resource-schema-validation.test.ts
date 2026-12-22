@@ -192,4 +192,19 @@ describe('BudgetResource runtime Zod validation', () => {
       ValidationError,
     );
   });
+
+  it('rejects duplicate, out-of-range warningTriggers and unknown keys on threshold DTOs', () => {
+    const base = {
+      limitAmount: '2500',
+      assetCode: 'USDC',
+      warningTriggers: [50, 80],
+      actionPolicy: 'NOTIFY' as const,
+    };
+
+    expect(isValidBudgetThresholdConfigDto({ ...base, warningTriggers: [50, 50] })).toBe(false);
+    expect(isValidBudgetThresholdConfigDto({ ...base, warningTriggers: [0, 80] })).toBe(false);
+    expect(isValidBudgetThresholdConfigDto({ ...base, warningTriggers: [80, 101] })).toBe(false);
+    expect(isValidBudgetThresholdConfigDto({ ...base, extraField: true })).toBe(false);
+    expect(isValidBudgetThresholdConfigDto({ ...base, actionPolicy: 'ALLOW' })).toBe(false);
+  });
 });
