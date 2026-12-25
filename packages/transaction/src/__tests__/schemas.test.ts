@@ -216,4 +216,40 @@ describe('transaction simulation request and response Zod schemas (issue #755)',
       expect((error as ValidationError).details).toMatchObject({ field: 'estimatedFee' });
     }
   });
+
+  it('validates policyCompliance violations and rejects unknown nested fields', () => {
+    const validWithViolations = parseTransactionSimulationResponse({
+      success: false,
+      status: 'failed',
+      policyCompliance: {
+        compliant: false,
+        violations: [
+          {
+            rule: 'daily_spend_cap',
+            message: 'Transaction exceeds remaining daily limit',
+          },
+        ],
+      },
+    });
+
+    expect(validWithViolations.policyCompliance?.compliant).toBe(false);
+    expect(validWithViolations.policyCompliance?.violations).toHaveLength(1);
+
+    expect(
+      TransactionSimulationResponseSchema.safeParse({
+        success: true,
+        baseFee: -1,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      TransactionSimulationResponseSchema.safeParse({
+        success: false,
+        policyCompliance: {
+          compliant: false,
+          violations: [{ rule: 'cap', message: 'exceeded', unexpectedField: true }],
+        },
+      }).success,
+    ).toBe(false);
+  });
 });
